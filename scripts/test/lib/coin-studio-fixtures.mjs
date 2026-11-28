@@ -21,6 +21,6 @@ export function coinFixture({ hole = false, irregular = false, colour = [110, 77
   return { source, mask, assessment };
 }
 export function studioFace(original, side, patch = {}) {
-  return { version: 'backgrounderase-3.0.0', presentationVersion: 'coin-snap-1600-v1', status: 'ready', side, originalUri: original, enhancedUri: `https://example.test/studio/${side}.png`, pairKey: 'a'.repeat(64), sourceHash: (side === 'obverse' ? 'b' : 'c').repeat(64), confidence: .99,
-    quality: { sourcePixelsOnly: true, fidelityPassed: true, pairPassed: true, scaleMatched: true, colourShiftBounded: true, clippingIntroduced: false, backgroundWhite: true, background: 'pure_white', outputWidth: 1600, outputHeight: 1600, maxChannelAdjustment: 0 }, transform: { outputWidth: 1600, outputHeight: 1600 }, ...patch };
+  return { version: 'backgrounderase-3.0.0', presentationVersion: 'coin-white-centered-v2-fill-canvas', status: 'ready', side, originalUri: original, enhancedUri: `https://example.test/studio/${side}.png`, pairKey: 'a'.repeat(64), sourceHash: (side === 'obverse' ? 'b' : 'c').repeat(64), confidence: .99,
+    quality: { sourcePixelsOnly: false, method: 'backgrounderase', provider: 'BackgroundErase', presentationVersion: 'coin-white-centered-v2-fill-canvas', background: 'white_centered', detailCheck: 'The retained cutout fills the square with an 8% margin.', checks: { validPng: true, dimensionsUnchanged: true, foregroundPresent: true, transparencyPresent: true } }, transform: { outputWidth: 1600, outputHeight: 1600 }, ...patch };
 }
