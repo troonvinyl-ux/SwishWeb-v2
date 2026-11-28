@@ -17,7 +17,7 @@ export function useListingPhotoUploads(itemId: string, onAdded: (urls: string[])
     if (!files?.length || busy) return; setBusy(true); const added: UploadedPhoto[] = [];
     try { for (const file of Array.from(files)) { if (!file.type.startsWith('image/')) continue; added.push(await store(file, file.name)); } }
     catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Photo upload unavailable'); }
-    finally { if (added.length && currentItem.current === itemId) { setPhotos(current => [...current, ...added]); onAdded(added.map(photo => photo.url)); toast.success(`${added.length} photo(s) uploaded. Save to attach them to this same item.`); } setBusy(false); }
+    finally { if (added.length && currentItem.current === itemId) { setPhotos(current => [...current, ...added]); onAdded(added.map(photo => photo.url)); toast.success(`${added.length} photo(s) uploaded and selected. Save changes to retain them on this item.`); } setBusy(false); }
   };
   const edit = async (url: string, rotation: number, brightness: number, contrast: number): Promise<string | null> => {
     if (busy) return null; setBusy(true);
