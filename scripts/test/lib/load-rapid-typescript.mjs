@@ -6,7 +6,11 @@ export function loadRapidTypescript(path, stubs = {}) {
   const result = ts.transpileModule(readFileSync(path, 'utf8'), { fileName: path, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }, reportDiagnostics: true });
   assert.deepEqual(result.diagnostics?.filter(d => d.category === ts.DiagnosticCategory.Error) || [], [], path);
   const module = { exports: {} };
-  new Function('require', 'module', 'exports', result.outputText)(name => stubs[name] ?? require(name), module, module.exports);
+  new Function('require', 'module', 'exports', result.outputText)(name => {
+    if (Object.prototype.hasOwnProperty.call(stubs, name)) return stubs[name];
+    if (name.startsWith('@/lib/')) return loadRapidTypescript(`src/${name.slice(2)}.ts`, stubs);
+    return require(name);
+  }, module, module.exports);
   return module.exports;
 }
 export const rapidRecord = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
