@@ -1,5 +1,7 @@
 export interface ItemPhoto { original: string; presentation: string; prepared: boolean; }
 export const STUDIO_VERSION = 'backgrounderase-3.0.0';
+/** The current shared worker crops the provider cutout to its real bounds, then fills this square. */
+export const COIN_CANVAS_VERSION = 'coin-white-centered-v2-fill-canvas';
 export function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
@@ -10,13 +12,23 @@ export function photoUrl(value: unknown): string | null {
   const uri = candidate.trim();
   return /^https:\/\/\S+$/i.test(uri) ? uri : null;
 }
-/** Use only the app's persisted, fidelity-checked BackgroundErase presentations. */
+/**
+ * Use only verified presentations from the shared image worker. The previous
+ * Coin Snap asset remains visible as an original, rather than being selected
+ * as a padded presentation after the canvas-crop rollout.
+ */
 export function usableStudio(value: unknown): boolean {
   const result = asRecord(value), quality = asRecord(result.quality);
-  const professional = result.presentationVersion === 'coin-snap-1600-v1';
-  return result.version === STUDIO_VERSION && result.status === 'ready' && !!photoUrl(result.enhancedUri)
-    && quality.sourcePixelsOnly === true && quality.fidelityPassed === true
-    && (!professional || quality.pairPassed === true && quality.scaleMatched === true && quality.backgroundWhite === true && quality.colourShiftBounded === true && quality.clippingIntroduced === false && quality.outputWidth === 1600 && quality.outputHeight === 1600);
+  const presentationVersion = typeof result.presentationVersion === 'string' ? result.presentationVersion : quality.presentationVersion;
+  const checks = asRecord(quality.checks);
+  const backgroundEraseVerified = quality.method === 'backgrounderase' && quality.provider === 'BackgroundErase'
+    && checks.validPng === true && checks.dimensionsUnchanged === true && checks.foregroundPresent === true && checks.transparencyPresent === true;
+  if (result.version !== STUDIO_VERSION || result.status !== 'ready' || !photoUrl(result.enhancedUri)) return false;
+  if (presentationVersion === COIN_CANVAS_VERSION) return backgroundEraseVerified && quality.background === 'white_centered';
+  // Do not re-select the old, loose white canvas. The original stays selectable
+  // and the seller can use Crop canvas to coin to produce the v2 presentation.
+  if (presentationVersion === 'coin-snap-1600-v1') return false;
+  return quality.sourcePixelsOnly === true && quality.fidelityPassed === true;
 }
 export function itemPhotos(item: Record<string, unknown> | null | undefined): ItemPhoto[] {
   if (!item) return [];
@@ -29,7 +41,7 @@ export function itemPhotos(item: Record<string, unknown> | null | undefined): It
     .filter(url => !derivatives.has(url) && !/\/(?:studio|references)\//i.test(url.split('?')[0]));
   return originals.map(original => {
     const candidates = studios.filter(value => value.originalUri === original && usableStudio(value));
-    const studio = candidates.find(value => value.presentationVersion === 'coin-snap-1600-v1') ?? candidates[0];
+    const studio = candidates.find(value => (value.presentationVersion ?? asRecord(value.quality).presentationVersion) === COIN_CANVAS_VERSION) ?? candidates[0];
     return { original, presentation: studio ? String(studio.enhancedUri) : original, prepared: !!studio };
   });
 }
