@@ -6,10 +6,10 @@ export function useCoinPhotoPreparation() {
   const qc = useQueryClient();
   return (userId: string, tenantId: string, itemId: string, originals: string[]) => {
     if (!originals.length) return;
-    toast.info('Coin saved. Preparing matched 1600px photographs; originals are preserved.');
+    toast.info('Coin saved. Cropping each face to fill its 1600px canvas; originals are preserved.');
     void prepareSavedCoinPhotos(userId, tenantId, itemId, originals).then(result => {
       void qc.invalidateQueries({ queryKey: ['items'] });
-      if (result.prepared) toast.success('Matched white-background coin photographs prepared. Originals remain available.');
+      if (result.prepared) toast.success('Cropped white-background coin photographs prepared. Originals remain available.');
       else toast.warning(result.warnings.join(' ') || 'Original photographs selected. Listing preparation can continue.');
     }, (error: unknown) => {
       void qc.invalidateQueries({ queryKey: ['items'] });
