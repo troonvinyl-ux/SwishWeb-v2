@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, Eye, Star, Tag, Store } from 'lucide-react';
 import { asRecord } from '@/lib/itemPhotos';
 import { selectedInventoryPrice, type InventoryEntry } from '@/lib/inventoryNative';
+import { coinPackCode } from '@/lib/coinPackCode';
 import { formatCurrency } from '@/lib/utils';
 import CoinPresentation from '@/components/features/CoinPresentation';
 import { InventoryPriceAction, ListingStatusAction } from '@/components/features/InventoryListingActions';
@@ -26,6 +27,7 @@ export default function InventoryCard({ entry, tenantId, nicheId }: {
     ? '/listings/' + listing.id : '/inventory/' + entry.id;
   const inventoryReference = String(item.inventory_id || item.sku || '').trim();
   const storage = String(item.storage_location || attrs.storage_location || '').trim();
+  const packCode = coinPackCode(item);
 
   return <article className="swish-inventory-card" data-status={tab} data-item-id={entry.id}>
     <button className="swish-inventory-card-main" type="button" onClick={() => navigate(path)} aria-label={'View ' + title}>
@@ -33,6 +35,7 @@ export default function InventoryCard({ entry, tenantId, nicheId }: {
       <div className="swish-inventory-card-copy">
         <strong>{title}</strong>
         {inventoryReference && <span className="inventory-row-detail">SWISH {inventoryReference}</span>}
+        {packCode && <span className="inventory-row-detail font-mono font-semibold text-primary">Pack {packCode}</span>}
         {detail && <span className="inventory-row-detail">{detail}</span>}
         {storage && <span className="inventory-row-detail">Storage: {storage}</span>}
         {attrs._photo_pipeline && asRecord(attrs._photo_pipeline).status !== 'complete' &&
