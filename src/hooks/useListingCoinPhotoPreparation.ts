@@ -14,8 +14,8 @@ export function useListingCoinPhotoPreparation(draft: ReturnType<typeof useListi
     const roles = Array.isArray(asRecord(draft.item.attributes)._rapid_photo_roles) ? (asRecord(draft.item.attributes)._rapid_photo_roles as unknown[]).map(asRecord) : [];
     const originals = ['obverse', 'reverse'].map(side => String(roles.find(role => role.slotId === side)?.original || '')).filter(Boolean);
     const faces = originals.length === 2 ? originals : photos.filter(photo => !roles.some(role => role.original === photo.original && role.role === 'evidence')).slice(0, 2).map(photo => photo.original);
-    if (faces.length !== 2) { toast.info('Attach both original coin faces before preparing the white-background pair.'); return; }
-    working.current = true; setBusy(true); setMessage('Preparing centred 1600px photographs. Original colour, wear and damage are preserved.');
+    if (faces.length !== 2) { toast.info('Attach both original coin faces before cropping their canvases.'); return; }
+    working.current = true; setBusy(true); setMessage('Cropping each saved cutout to fill its 1600px canvas. Original colour, wear and damage are preserved.');
     try {
       const result = await prepareSavedCoinPhotos(userId, tenantId, itemId, faces);
       if (current.current !== identity) return;
@@ -23,8 +23,8 @@ export function useListingCoinPhotoPreparation(draft: ReturnType<typeof useListi
         if (!result.item) throw new Error('Prepared photograph readback is missing. Reload this same draft to inspect the saved images.');
         draft.adoptItem(result.item);
         draft.setPhotos(selected => selected.map(url => faces.includes(url) ? result.photos[faces.indexOf(url)] : url));
-        setMessage('Centred white-background coin photographs selected. Save your photo choice in this draft.');
-        toast.success('Coin Snap photographs prepared; the originals remain available.');
+        setMessage('Cropped white-background coin photographs selected. Save your photo choice in this draft.');
+        toast.success('Coin canvases cropped; the originals remain available.');
         await draft.refresh();
       } else { const detail = result.warnings.join(' '); setMessage(detail); toast.warning(detail || 'Original photographs retained.'); }
     } catch (cause) {

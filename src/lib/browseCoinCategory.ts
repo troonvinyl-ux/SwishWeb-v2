@@ -1,61 +1,49 @@
-import { coinCategoryContext, coinCategoryMismatch, coinCategoryRank } from '@/lib/coinCategoryContext';
-import { isNumismaticCategory } from '@/lib/coinCategoryPolicy';
-import { taxonomyPayload, taxonomyRows } from '@/lib/ebayTaxonomyResponse';
-import type { CoinCategoryContext } from '@/lib/coinCategoryContext';
+import { coinCategoryRank, type CoinCategoryContext } from '@/lib/coinCategoryContext';
+import { coinNavigationPriority } from '@/lib/coinCategoryNavigation';
+import { readCategoryChildren, categoryTreeRow, CategoryTreeError } from '@/lib/categoryTreeTransport';
+import { verifyListingCategory, CategoryVerificationError } from '@/lib/verifyListingCategory';
+import type { TaxonomyRow } from '@/lib/ebayTaxonomyResponse';
 import type { NumismaticKind } from '@/lib/coinCategoryPolicy';
-import type { CategorySuggestion, InvokeCategory } from '@/lib/categoryLookup';
-interface BrowseInput { tenantId: string; nicheId?: string; context: CoinCategoryContext; kind: NumismaticKind; invoke: InvokeCategory; isCurrent?: () => boolean; onServiceError?: (message: string) => void; }
-interface Branch { id: string; path: string[]; priority: number; }
-const EUROPE = new Set(['Russia', 'Hungary', 'Austria', 'France', 'Germany', 'Italy', 'Spain', 'Portugal', 'Poland', 'Netherlands', 'Belgium', 'Sweden', 'Norway', 'Denmark', 'Switzerland', 'Greece', 'Ireland', 'Britain']);
-/** Bounded live-tree traversal. Root sentinel is never returned as a listing category. */
+import type { CategorySuggestion, CategoryLookupContext, InvokeCategory } from '@/lib/categoryLookup';
+interface BrowseInput { tenantId: string; nicheId?: string; context: CoinCategoryContext; kind: NumismaticKind; invoke: InvokeCategory; lookupContext?: CategoryLookupContext; isCurrent?: () => boolean; onServiceError?: (message: string) => void; }
+interface Branch { id: string | null; path: string[]; priority: number; }
+/** Native SWISH tree fallback after failed suggestions. No fixed leaf IDs, mutations or AI calls. */
 export async function browseCoinCategory(input: BrowseInput): Promise<CategorySuggestion | null> {
-  if (!input.context.country || input.context.lot || input.kind !== 'coin' || input.context.period === 'ancient') return null;
-  const assertCurrent = () => { if (input.isCurrent?.() === false) throw new Error('Your workspace or category search changed. Retry from the active item.'); };
-  const queue: Branch[] = [{ id: '0', path: [], priority: 0 }], visited = new Set<string>();
-  const leaves: Array<{ id: string; name: string; categoryPath: string }> = [];
+  if (!input.context.country && !input.context.tradition) return null;
+  const queue: Branch[] = [{ id: null, path: [], priority: 0 }], visited = new Set<string>(), leaves = new Map<string, TaxonomyRow>();
   let requests = 0;
-  while (queue.length && requests < 10) {
-    queue.sort((a, b) => b.priority - a.priority);
-    const parent = queue.shift()!;
-    if (visited.has(parent.id) || parent.path.length > 6) continue;
-    visited.add(parent.id);
-    let children: ReturnType<typeof taxonomyRows> = [];
-    // Existing service revisions may represent root by zero or null. Try null only for an empty root response.
-    for (const root of parent.id === '0' ? ['0', null] : [parent.id]) {
-      for (const endpoint of ['swish-ebay-category', 'swish-ebay-list']) {
-        if (requests >= 10) break;
-        assertCurrent(); requests++;
-        const response = await input.invoke(endpoint, { route: 'get_category_children', tenantId: input.tenantId, ...(input.nicheId ? { nicheId: input.nicheId } : {}), parentId: root });
-        assertCurrent();
-        if (response.error?.status === 401 || response.error?.status === 403) throw new Error(response.error.displayMessage || response.error.message);
-        const payload = taxonomyPayload(response.data);
-        if (response.error || payload.success === false || payload.error) { input.onServiceError?.(response.error?.displayMessage || response.error?.message || String(payload.error || 'Category tree unavailable.')); continue; }
-        children = taxonomyRows(payload, 'children');
-        if (children.length) break;
-      }
-      if (children.length) break;
+  const assertCurrent = () => { if (input.isCurrent?.() === false) throw new Error('Your workspace or category search changed. Retry from the active item.'); };
+  const invoke: InvokeCategory = async (endpoint, body) => {
+    assertCurrent(); requests++;
+    const response = await input.invoke(endpoint, body);
+    assertCurrent(); return response;
+  };
+  while (queue.length && requests < 12) {
+    queue.sort((a, b) => b.priority - a.priority || a.path.length - b.path.length);
+    const parent = queue.shift()!, key = parent.id || 'root';
+    if (visited.has(key) || parent.path.length > 7) continue;
+    visited.add(key);
+    const rows = await readCategoryChildren({ tenantId: input.tenantId, nicheId: input.nicheId, parentId: parent.id, invoke, canRequest: () => requests < 12 }).catch((cause: unknown) => {
+      if (!(cause instanceof CategoryTreeError)) throw cause;
+      input.onServiceError?.(cause.message); return [];
+    });
+    for (const raw of rows) {
+      const row = categoryTreeRow(raw, parent.path), priority = coinNavigationPriority(row, input.context, input.kind, !parent.path.length);
+      if (priority === null) continue;
+      if (row.isLeaf === true) leaves.set(row.id, row);
+      else queue.push({ id: row.id, path: row.categoryPath.split(' > '), priority });
     }
-    for (const node of children) {
-      const path = [...parent.path, node.name], row = { id: node.id, name: node.name, categoryPath: node.categoryPath || path.join(' > ') };
-      if (node.isLeaf === true) {
-        if (isNumismaticCategory(row, input.kind) && !coinCategoryMismatch(row, input.context)) leaves.push(row);
-        continue;
-      }
-      if (!parent.path.length && !/^coins?\b/i.test(node.name)) continue;
-      if (/\b(?:ancient|banknotes?|tokens?|medals?|supplies|accessories|collections?|lots?)\b/i.test(node.name)) continue;
-      const country = coinCategoryContext('', { country: node.name }).country;
-      if (country && country !== input.context.country) continue;
-      if (EUROPE.has(input.context.country) && /\b(?:Asian|African|American|Oceanian|Australasian)\b/i.test(node.name)) continue;
-      if (input.context.country !== 'Britain' && /\b(?:British|Commonwealth)\b/i.test(node.name)) continue;
-      if (/hammered|medieval/i.test(node.name) && input.context.period !== 'hammered') continue;
-      const priority = country === input.context.country ? 100 : /European/i.test(node.name) && EUROPE.has(input.context.country) ? 50 : /^coins?$/i.test(node.name) ? 40 : 0;
-      queue.push({ id: node.id, path, priority });
-    }
-    if (leaves.length) break;
+    // Prefer an identified-country/tradition leaf over generic Other; inspect remaining equally relevant branches.
+    const best = Math.max(0, ...[...leaves.values()].map(row => coinCategoryRank({ ...row }, input.context)));
+    if (best >= 40 && !queue.some(branch => branch.priority >= 60)) break;
   }
-  leaves.sort((a, b) => coinCategoryRank(b, input.context) - coinCategoryRank(a, input.context));
-  const chosen = leaves[0];
-  if (!chosen || leaves.some(row => row.id !== chosen.id && coinCategoryRank(row, input.context) === coinCategoryRank(chosen, input.context))) return null;
-  console.log('[SWISH coin taxonomy] country branch resolved', { country: input.context.country, categoryId: chosen.id, requests });
-  return chosen;
+  const ranked = [...leaves.values()].sort((a, b) => coinCategoryRank({ ...b }, input.context) - coinCategoryRank({ ...a }, input.context));
+  if (!ranked.length || ranked.length > 1 && coinCategoryRank({ ...ranked[0] }, input.context) === coinCategoryRank({ ...ranked[1] }, input.context)) return null;
+  const context = { ...input.lookupContext, nicheId: input.nicheId || 'coins', isCurrent: input.isCurrent };
+  const selected = await verifyListingCategory(input.tenantId, ranked[0], invoke, context).catch((cause: unknown) => {
+    if (!(cause instanceof CategoryVerificationError)) throw cause;
+    input.onServiceError?.(cause.message); return null;
+  });
+  if (selected) console.log('[SWISH category] Native tree selected', { country: input.context.country, categoryId: selected.id, requests });
+  return selected;
 }

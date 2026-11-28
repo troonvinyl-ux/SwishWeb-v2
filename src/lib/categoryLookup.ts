@@ -1,11 +1,15 @@
 import { numismaticKind, usesNumismaticCategories, isNumismaticCategory } from '@/lib/coinCategoryPolicy';
-import { coinCategoryContext, coinCategoryMismatch, coinCategoryRank, coinSearchPrefix } from '@/lib/coinCategoryContext';
+import { coinCategoryContext, coinCategoryMismatch, coinCategoryRank } from '@/lib/coinCategoryContext';
+import { coinCategorySearches } from '@/lib/coinCategorySearches';
 import { taxonomyPayload, taxonomyRows, type TaxonomyRow } from '@/lib/ebayTaxonomyResponse';
-export const CATEGORY_LOOKUP_VERSION = 'shared-quick-requirements-2026-11-26';
+import { verifyListingCategory, CategoryVerificationError } from '@/lib/verifyListingCategory';
+import { selectVerifiedCategory } from '@/lib/selectVerifiedCategory';
+import { browseCoinCategory } from '@/lib/browseCoinCategory';
+export const CATEGORY_LOOKUP_VERSION = 'shared-coin-native-tree-recovery-2026-11-27';
 export interface CategorySuggestion { id: string; name: string; categoryPath?: string; }
 export interface LookupResponse { data: unknown; error: { message: string; displayMessage?: string; status?: number } | null; }
 export type InvokeCategory = (endpoint: string, body: Record<string, unknown>) => Promise<LookupResponse>;
-export interface CategoryLookupContext { nicheId?: string; specialistId?: string; title?: string; attributes?: Record<string, unknown>; selectedCategory?: CategorySuggestion; isCurrent?: () => boolean; }
+export interface CategoryLookupContext { nicheId?: string; specialistId?: string; title?: string; attributes?: Record<string, unknown>; selectedCategory?: CategorySuggestion; isCurrent?: () => boolean; onProgress?: (message: string) => void; }
 type MusicFormat = 'cd' | 'vinyl' | 'cassette' | null;
 export function musicFormat(attributes: Record<string, unknown> = {}, title = ''): MusicFormat {
   const value = [attributes.format, attributes.formats, attributes.media_format, attributes.media_type, title]
@@ -47,24 +51,37 @@ export async function lookupListingCategory(tenantId: string | null, query: stri
     if (response.error?.status === 401 || response.error?.status === 403) throw new Error(response.error.displayMessage || response.error.message);
     return response;
   };
-  const failures: string[] = [], selected = context.selectedCategory;
+  const failures: string[] = [], serviceFailures: string[] = [], selected = context.selectedCategory;
+  const checked = new Map<string, CategorySuggestion | null>();
   if (selected && /^[1-9]\d*$/.test(selected.id) && selected.name.trim() && relevant({ ...selected, categoryPath: selected.categoryPath || '' })) {
-    const checked = await request('swish-ebay-category', { route: 'get_category_aspects', categoryId: selected.id, forceLive: true });
-    const metadata = taxonomyPayload(checked.data);
-    if (!checked.error && !metadata.error && metadata.success === true && metadata.isLeaf === true && metadata.marketplaceId === 'EBAY_GB' && String(metadata.categoryId) === selected.id) return project(selected);
-    failures.push(checked.error?.displayMessage || checked.error?.message || String(metadata.error || 'Saved category could not be verified.'));
+    const checked = await verifyListingCategory(tenantId, selected, request, context)
+      .then(value => ({ value, error: '' })).catch((cause: unknown) => {
+        // Auth/stale-scope failures must not be mistaken for a category mismatch.
+        if (!(cause instanceof CategoryVerificationError)) throw cause;
+        return { value: null, error: cause.message };
+      });
+    if (checked.value && relevant({ ...checked.value, categoryPath: checked.value.categoryPath || '' })) return project(checked.value);
+    failures.push(checked.error || 'The live category does not match the physical item.');
   }
-  const fallback = coins ? scope.period !== 'ancient' && scope.country ? `${scope.country} ${kind}s${scope.lot ? ' lot' : ''}` : `${coinSearchPrefix(scope, kind)}s`
-    : music ? format === 'cd' ? 'music CDs' : format === 'vinyl' ? 'vinyl records' : format === 'cassette' ? 'music cassettes' : 'recorded music albums' : '';
-  const searches = [...new Set([coins ? (context.title || text).trim() : text, ...(fallback ? [fallback] : [])])];
+  const fallback = music ? format === 'cd' ? 'music CDs' : format === 'vinyl' ? 'vinyl records' : format === 'cassette' ? 'music cassettes' : 'recorded music albums' : '';
+  const searches = coins ? coinCategorySearches(text, context.title || text, scope, kind) : [...new Set([text, ...(fallback ? [fallback] : [])])];
   for (const search of searches) for (const endpoint of ['swish-ebay-category', 'swish-ebay-list']) {
     const response = await request(endpoint, { route: 'get_category_suggestions', query: search.slice(0, 100) });
-    if (response.error) { failures.push(response.error.displayMessage || response.error.message); continue; }
-    const payload = taxonomyPayload(response.data), rows = taxonomyRows(payload, 'suggestions').filter(row => row.isLeaf === true && relevant(row));
+    if (response.error) { serviceFailures.push(response.error.displayMessage || response.error.message); continue; }
+    const payload = taxonomyPayload(response.data), supplied = taxonomyRows(payload, 'suggestions');
+    if (payload.success === false || payload.error) { serviceFailures.push(String(payload.error || 'The shared eBay service could not complete this lookup.')); continue; }
+    const rows = supplied.filter(row => row.isLeaf !== false && relevant(row));
+    console.log('[SWISH category] Shared taxonomy result', { endpoint, country: coins ? scope.country : undefined, received: supplied.length, matchingLeaves: rows.filter(row => row.isLeaf === true).length, awaitingLeafProof: rows.filter(row => row.isLeaf === undefined).length });
     if (coins) rows.sort((a, b) => coinCategoryRank({ ...b }, scope) - coinCategoryRank({ ...a }, scope));
     // Preserve eBay ranking when semantic scores tie, as the normal SWISH generator does.
-    if (rows[0]) return project(rows[0]);
+    const chosen = coins ? await selectVerifiedCategory({ tenantId, rows, invoke: request, context, checked, failures: serviceFailures, relevant }) : rows.find(row => row.isLeaf === true);
+    if (chosen) return project(chosen);
     failures.push(typeof payload.error === 'string' ? payload.error : coins ? 'No matching eBay coin category was returned by the shared listing service.' : music ? 'No matching recorded-music category was returned. Clothing and merchandise suggestions were rejected.' : 'No matching eBay leaf category was returned.');
   }
-  throw new Error(`Category lookup unavailable. ${failures[failures.length - 1] || 'Retry from the saved draft.'}`);
+  if (coins) {
+    context.onProgress?.('Searching the eBay coin category tree…');
+    const category = await browseCoinCategory({ tenantId, nicheId: context.nicheId, context: scope, kind, invoke: request, lookupContext: context, isCurrent: context.isCurrent, onServiceError: message => serviceFailures.push(message) });
+    if (category) return project(category);
+  }
+  throw new Error(`Category lookup unavailable. ${serviceFailures[0] || failures[failures.length - 1] || 'Retry from the saved draft.'}${coins ? ' Open Browse eBay coin categories to choose a verified leaf from the category tree.' : ''}`);
 }

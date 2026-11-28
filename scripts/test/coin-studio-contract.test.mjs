@@ -11,13 +11,14 @@ const faces = originals.map((url, i) => studioFace(url, i ? 'reverse' : 'obverse
 const response = { status: 'ready', presentationVersion: contract.COIN_SNAP_VERSION, pairKey: 'a'.repeat(64), faces };
 test('only matching fully audited professional pairs are automatically accepted', () => {
   assert.equal(contract.verifiedCoinStudioPair(response, originals).length, 2);
-  for (const patch of [{ status: 'fallback' }, { presentationVersion: 'legacy' }, { faces: faces.slice(0, 1) }, { faces: [...faces].reverse() }, { faces: [{ ...faces[0], quality: { ...faces[0].quality, sourcePixelsOnly: false } }, faces[1]] }, { faces: [{ ...faces[0], quality: { ...faces[0].quality, maxChannelAdjustment: 20 } }, faces[1]] }]) assert.equal(contract.verifiedCoinStudioPair({ ...response, ...patch }, originals), null);
+  for (const patch of [{ status: 'fallback' }, { presentationVersion: 'legacy' }, { faces: faces.slice(0, 1) }, { faces: [...faces].reverse() }, { faces: [{ ...faces[0], quality: { ...faces[0].quality, sourcePixelsOnly: true } }, faces[1]] }, { faces: [{ ...faces[0], quality: { ...faces[0].quality, checks: { ...faces[0].quality.checks, foregroundPresent: false } } }, faces[1]] }]) assert.equal(contract.verifiedCoinStudioPair({ ...response, ...patch }, originals), null);
   assert.equal(contract.verifiedCoinStudioPair(response, [...originals].reverse()), null);
 });
-test('professional derivatives are preferred while all original photos remain inspectable', () => {
-  const item = { media: originals, attributes: { _smart_studio_images: { legacy: { ...faces[0], presentationVersion: 'old', enhancedUri: 'https://example.test/studio/legacy.png' }, front: faces[0], back: faces[1] } } };
+test('cropped canvases are preferred while padded legacy outputs fall back to the retained original', () => {
+  const item = { media: originals, attributes: { _smart_studio_images: { legacy: { ...faces[0], presentationVersion: 'coin-snap-1600-v1', enhancedUri: 'https://example.test/studio/legacy.png' }, front: faces[0], back: faces[1] } } };
   assert.equal(photos.itemPhotos(item)[0].presentation, faces[0].enhancedUri);
   assert.deepEqual(item.media, originals); for (const url of originals) assert.ok(photos.availableItemPhotos(item).includes(url));
+  assert.equal(photos.usableStudio(item.attributes._smart_studio_images.legacy), false);
   assert.equal(photos.usableStudio({ ...faces[0], quality: { sourcePixelsOnly: true, fidelityPassed: true } }), false);
 });
 test('installation extends the original authenticated gateway idempotently and fails closed on source drift', () => {
@@ -27,7 +28,7 @@ test('installation extends the original authenticated gateway idempotently and f
 });
 test('web contains no independent pixel engine, artificial image generation or new publisher', () => {
   const source = readFileSync('src/lib/coinStudioPair.ts', 'utf8');
-  assert.match(source, /swish-coin-image-enhance/); assert.match(source, /route: 'coin_pair'/); assert.match(source, /verifyModuleScope/);
+  assert.match(source, /prepareItemStudioPhoto/); assert.match(source, /force: true/); assert.match(source, /sequential/);
   assert.doesNotMatch(source, /getImageData|putImageData|swish-ebay-list|image\/generations|ONSPACE_AI_API_KEY/);
   const engine = readFileSync('supabase/functions/_shared/coinStudioPair.ts', 'utf8'); assert.match(engine, /removeBackgroundBytes/); assert.match(engine, /assessCoinPair/); assert.match(engine, /oppositeFaces/);
 });

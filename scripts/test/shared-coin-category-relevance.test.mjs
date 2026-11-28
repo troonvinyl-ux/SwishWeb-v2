@@ -24,3 +24,18 @@ test('explicit wrong-country, ancient-period, artwork and bulk-lot contradiction
     { ...hungary, id: '3410', name: 'Collections/Bulk Lots', categoryPath: 'Coins > Collections/Bulk Lots' },
   ]) await assert.rejects(lookup.lookupListingCategory('tenant', context.title, response([row]), context), /coin category/);
 });
+
+test('a confirmed live eBay listing may retain a saved rootless regional coin leaf', () => {
+  const form = {
+    title: 'Provisional: Brazil 40 Reis Countermarked on 80 Reis, 1830-1835 (Ico/Cuyaba)',
+    status: 'active', external_listing_id: '800978529549',
+    category_id: '16569009', category: 'Latin America/Caribbean', category_path: '',
+  };
+  const item = { specialist_id: 'coins', attributes: { ebay_category_id: '16569009', ebay_category_name: 'Latin America/Caribbean', country_of_origin: 'Brazil', year_made: '1830' } };
+  assert.equal(guard.coinListingCategoryIssue(form, item), null);
+});
+test('a rootless regional leaf remains guarded until eBay has confirmed the saved live identity', () => {
+  const form = { title: 'Brazil 40 Reis', status: 'draft', category_id: '16569009', category: 'Latin America/Caribbean', category_path: '' };
+  const item = { specialist_id: 'coins', attributes: { ebay_category_id: '16569009', ebay_category_name: 'Latin America/Caribbean', country_of_origin: 'Brazil' } };
+  assert.match(guard.coinListingCategoryIssue(form, item) || '', /not a supported category/);
+});
