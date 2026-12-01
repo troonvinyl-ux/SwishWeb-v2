@@ -37,6 +37,7 @@ export default function SwishFlipHome() {
         <nav className="hidden items-center gap-7 lg:flex" aria-label="Public navigation">
           <a className="text-sm font-medium text-[#F5F8FA] transition hover:text-[#F4C65D]" href="#workflow">How it works</a>
           <a className="text-sm font-medium text-[#F5F8FA] transition hover:text-[#F4C65D]" href="#workspaces">Specialist workspaces</a>
+          <a className="text-sm font-medium text-[#F5F8FA] transition hover:text-[#F4C65D]" href="#free-tools">Free tools</a>
           <a className="text-sm font-medium text-[#F5F8FA] transition hover:text-[#F4C65D]" href="#plans">Plans</a>
           <a className="text-sm font-medium text-[#F5F8FA] transition hover:text-[#F4C65D]" href="#faq">FAQs</a>
         </nav>
@@ -86,6 +87,7 @@ export default function SwishFlipHome() {
       </div>
     </section>
 
+    <section id="free-tools" className="mx-auto max-w-7xl px-5 py-10 lg:px-8"><a href="/free-tools/sovereign-checker.html" className="flex flex-col gap-5 rounded-2xl border border-[#F4C65D]/40 bg-[#102D39] p-6 sm:flex-row sm:items-center"><span className="grid h-16 w-16 shrink-0 place-items-center rounded-full border-4 border-double border-[#F4C65D] bg-[#F4C65D]/15"><Coins className="h-8 w-8 text-[#F4C65D]" /></span><div className="flex-1"><p className="text-xs font-bold uppercase tracking-widest text-[#F4C65D]">Free tools · No account required</p><h2 className="mt-2 text-2xl font-bold">Is your sovereign worth more than its gold?</h2><p className="mt-2 text-[#91A6B2]">Check rare dates, mint marks and gold content before selling. Built for house clearance, collectors and resellers.</p></div><span className="inline-flex items-center gap-2 font-bold text-[#F4C65D]">Try the Sovereign Checker <ArrowRight className="h-4 w-4" /></span></a></section>
     <section id="workflow" className="mx-auto max-w-7xl px-5 py-16 lg:px-8 lg:py-24">
       <div className="max-w-2xl"><p className="text-xs font-bold uppercase tracking-[.16em] text-[#19B5AC]">The SWISHFlip workflow</p><h2 className="font-heading mt-3 text-3xl font-bold tracking-[-.03em] sm:text-4xl">From unknown item to a customer-approved listing.</h2><p className="mt-4 text-base leading-7 text-[#91A6B2]">The platform retains your original evidence, shows the source behind verified information, and separates AI suggestions from seller decisions.</p></div>
       <div className="mt-10 grid gap-7 lg:grid-cols-5 lg:gap-0">
