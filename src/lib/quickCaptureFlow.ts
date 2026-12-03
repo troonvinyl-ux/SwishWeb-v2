@@ -9,6 +9,7 @@ import { scanListingAttributes, enrichedScanListing, scanPreparationWarnings } f
 import { discardGeneratedCoinCategory, usesNumismaticCategories, isNumismaticCategory, numismaticKind } from '@/lib/coinCategoryPolicy';
 import { coinCategoryContext, coinCategoryMismatch } from '@/lib/coinCategoryContext';
 import { CATEGORY_LOOKUP_VERSION } from '@/lib/categoryLookup';
+import { readListingQuality } from '@/lib/listingQuality';
 import type { CaptureCheckpoint, CaptureDraft, CapturePhoto, CaptureScope } from '@/types/capture';
 interface PrepareCaptureOptions { scope: CaptureScope; photos: CapturePhoto[]; specialistId: string; mode: string; answers: Record<string, string>; checkpoint: CaptureCheckpoint; onCheckpoint: (value: CaptureCheckpoint) => void | Promise<void>; onProgress: (message: string) => void; lead?: Record<string, unknown> | null; stableItemId?: string; buyerSlots?: string[]; beforeItem?: () => Promise<void>; beforeDraft?: () => Promise<void>; transformGenerated?: (value: Record<string, unknown>) => Record<string, unknown>; }
 async function identifyCapture(options: PrepareCaptureOptions): Promise<Record<string, unknown>> {
@@ -105,7 +106,8 @@ export async function prepareQuickCapture(options: PrepareCaptureOptions): Promi
   const backendReference = captureNumistaReference(result);
   const referenceConflict = reference?.source === 'seller_reference' && backendReference && reference.typeId !== backendReference.typeId ? [`Your Numista ${reference.numistaN} differs from the backend candidate ${backendReference.numistaN}. Resolve the reference against both original faces before listing.`] : [];
   const research = scope.nicheId === 'coins' ? captureRecord(result.numistaImageSearch) : {};
-  return { itemId: checkpoint.itemId!, listingId: checkpoint.listingId!, title: String(read.data.title), description: String(read.data.description || ''), price: read.data.price == null ? null : Number(read.data.price), photos: checkpoint.coinStudio?.photos ?? urls,
-    warnings: [...(checkpoint.coinStudio?.warnings || []), ...(answers.studio_missing_views ? [`Incomplete photography: ${answers.studio_missing_views}. These details remain unknown until seller review.`] : []), ...captureStrings(result.warnings), ...captureStrings(result.evidenceContradictory), ...captureStrings(result.missingInformation), ...captureStrings(generated.safety_flags), ...(checkpoint.preparation ? scanPreparationWarnings(checkpoint.preparation) : []), ...referenceConflict],
+  const quality = readListingQuality(generated.quality);
+  return { itemId: checkpoint.itemId!, listingId: checkpoint.listingId!, title: String(read.data.title), description: String(read.data.description || ''), price: read.data.price == null ? null : Number(read.data.price), photos: checkpoint.coinStudio?.photos ?? urls, quality,
+    warnings: [...(checkpoint.coinStudio?.warnings || []), ...(answers.studio_missing_views ? [`Incomplete photography: ${answers.studio_missing_views}. These details remain unknown until seller review.`] : []), ...captureStrings(result.warnings), ...captureStrings(result.evidenceContradictory), ...captureStrings(result.missingInformation), ...captureStrings(generated.safety_flags), ...(quality?.validation.warnings || []), ...(checkpoint.preparation ? scanPreparationWarnings(checkpoint.preparation) : []), ...referenceConflict],
     numistaReference: reference, ...(Object.keys(research).length ? { numistaResearch: research } : {}) };
 }
