@@ -60,7 +60,7 @@ export default function InventoryItem() {
       case 'colour': return textValue(attrs.colour, attrs.color, attrs.color_description, row.colour, row.color);
       case 'size': return textValue(attrs.size, attrs.labelled_size, attrs.labeled_size, attrs.frame_size, row.size);
       case 'location': return textValue(attrs.location, row.location, row.storage_location);
-      case 'pack_code': return isCoin ? textValue(attrs.pack_code) : '';
+      case 'pack_code': return isCoin ? textValue(attrs.pack_code, row.sku) : '';
       case 'garment_type': return textValue(attrs.garment_type, attrs.category);
       case 'era': return textValue(attrs.era, attrs.era_estimate);
       case 'composition': return textValue(row.material, attrs.composition, attrs.material);
@@ -105,7 +105,7 @@ export default function InventoryItem() {
       { key: 'stroke_type', label: 'Stroke Type' }, { key: 'year', label: 'Year' },
       { key: 'running_status', label: 'Running Status' }, { key: 'country', label: 'Country' },
     ] : [
-      ...(isCoin ? [{ key: 'pack_code', label: 'Coin pack code' }] : []), { key: 'denomination', label: 'Denomination' }, { key: 'ruler', label: 'Ruler' },
+      ...(isCoin ? [{ key: 'pack_code', label: 'Coin reference / eBay custom label' }] : []), { key: 'denomination', label: 'Denomination' }, { key: 'ruler', label: 'Ruler' },
       { key: 'period', label: 'Period' }, { key: 'mint', label: 'Mint' },
       { key: 'year', label: 'Year' }, { key: 'country', label: 'Country' },
       { key: 'material', label: 'Material' }, { key: 'diameter', label: 'Diameter' },
@@ -133,12 +133,15 @@ export default function InventoryItem() {
   const save = () => {
     if (!id || !row) return;
     const packCode = normaliseCoinPackCode(form.pack_code);
-    if (isCoin && packCode && !/^[A-Z0-9][A-Z0-9-]{1,11}$/.test(packCode)) { toast.error('Pack code must use 2–12 letters, numbers or hyphens.'); return; }
+    if (isCoin && packCode && !/^[A-Z0-9][A-Z0-9-]{1,11}$/.test(packCode)) { toast.error('Coin reference must use 2–12 letters, numbers or hyphens.'); return; }
     const updates: Record<string, unknown> = {};
     const nextAttrs: Record<string, unknown> = { ...attrs };
     if ('title' in form) updates.canonical_title = form.title;
     if ('description' in form) updates.description = form.description;
     if ('condition' in form) updates.condition = form.condition;
+    // New eBay coin listings use items.sku as the marketplace Custom Label.
+    // Keep it identical to the short pack reference the seller writes down.
+    if (isCoin && packCode) updates.sku = packCode;
     const attributeKeys: Record<string, string> = {
       brand: 'brand', model: 'model',
       category: isClothing ? 'garment_type' : 'category',
@@ -404,7 +407,7 @@ export default function InventoryItem() {
                 <div key={key}>
                   <label className="text-xs text-muted-foreground">{label}</label>
                   {editing ? (
-                    key === 'location' ? <StorageLocationInput value={f(key)} onChange={value => setF(key,value)} className="input-field mt-0.5 text-xs py-1.5" /> : key === 'pack_code' ? <input value={f(key)} onChange={e => setF(key, e.target.value)} placeholder="e.g. C-024" maxLength={12} className="input-field mt-0.5 text-xs py-1.5 font-mono uppercase" /> : <input value={f(key)} onChange={e => setF(key, e.target.value)} className="input-field mt-0.5 text-xs py-1.5" />
+                    key === 'location' ? <StorageLocationInput value={f(key)} onChange={value => setF(key,value)} className="input-field mt-0.5 text-xs py-1.5" /> : key === 'pack_code' ? <div><input value={f(key)} onChange={e => setF(key, e.target.value)} placeholder="e.g. C-024" maxLength={12} className="input-field mt-0.5 text-xs py-1.5 font-mono uppercase" /><p className="mt-1 text-[11px] leading-snug text-muted-foreground">Write this on the coin pack. It is sent to eBay as the private Custom Label when listed.</p></div> : <input value={f(key)} onChange={e => setF(key, e.target.value)} className="input-field mt-0.5 text-xs py-1.5" />
                   ) : (
                     <p className="text-sm mt-0.5">{fieldValue(key) || '—'}</p>
                   )}
