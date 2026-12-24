@@ -1,4 +1,6 @@
-/** Relevance policy only: category IDs and leaf status still come from live eBay taxonomy. */
+import { coinCategoryContext } from '@/lib/coinCategoryContext';
+import { coinCategoryExclusion } from '@/lib/coinCategoryExclusion';
+/** Relevance policy only: category IDs and leaf status still come from the shared eBay service. */
 export type NumismaticKind = 'coin' | 'banknote' | 'token' | 'medal';
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 export function numismaticKind(attributes: Record<string, unknown> = {}, specialistId = ''): NumismaticKind {
@@ -28,7 +30,7 @@ export function isNumismaticCategory(row: Record<string, unknown>, kind: Numisma
   const lot = String(row.id ?? '') === '3410' || /\b(?:bulk|lots?|collections?|bundles?|sets?|job lots?)\b/i.test(combined);
   if (lot !== (scope === 'lot')) return false;
   // 360 is the Art Prints selection shown in the reported saved draft, never a coin fallback.
-  if (String(row.id ?? '') === '360' || /\b(?:art|prints?|paintings?|posters?|photographs?|photography|drawings?|sculptures?|books?|jewellery|jewelry|clothing|supplies|holders?|albums?|capsules?|storage|accessories|replica moulds?)\b/i.test(combined)) return false;
+  if (String(row.id ?? '') === '360' || coinCategoryExclusion(row)) return false;
   const parts = path.split(/\s*(?:>|\/)\s*/).filter(Boolean);
   const hasAncestry = parts.length > 1;
   const rootIsCoins = /^(?:coins?\b|paper money\b|banknotes?\b|numismatics?\b)/i.test(parts[0] || '');
@@ -38,8 +40,10 @@ export function isNumismaticCategory(row: Record<string, unknown>, kind: Numisma
   if (kind === 'banknote' && !/\b(?:banknotes?|paper money)\b/i.test(branch)) return false;
   if (kind === 'token' && !/\b(?:tokens?|jetons?)\b/i.test(branch)) return false;
   if (kind === 'medal' && !/\b(?:medals?|medallions?)\b/i.test(branch)) return false;
-  // Country/period leaves such as Italy or Roman need their actual Coins ancestry.
-  return hasAncestry && rootIsCoins || /\b(?:coins?|banknotes?|paper money|tokens?|jetons?|medals?|medallions?)\b/i.test(name);
+  // The normal SWISH service may return a leaf's localized name without its ancestry.
+  // Recognizable country/ancient labels are usable; the caller still requires live isLeaf proof.
+  const namedCoinBranch = kind === 'coin' && (Boolean(coinCategoryContext('', { country: name }).country) || /^(?:roman(?: imperial| republican| provincial)?|greek|byzantine|celtic|hammered)$/i.test(name));
+  return hasAncestry && rootIsCoins || namedCoinBranch || /\b(?:coins?|banknotes?|paper money|tokens?|jetons?|medals?|medallions?)\b/i.test(name);
 }
 /** AI copy is not taxonomy evidence. Retain the RPC-required specifics object, populated only by live enrichment. */
 export function discardGeneratedCoinCategory(generated: Record<string, unknown>): Record<string, unknown> {

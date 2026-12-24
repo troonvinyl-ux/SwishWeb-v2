@@ -23,12 +23,15 @@ export async function retainListingEditorMetadata({ client, item, form, photos, 
   const numismatic = /coin|numismatic|banknote|islamic_silver/i.test(String(item.specialist_id || ''));
   const coinFacts = numismatic ? coinListingFactPatch(coinListingInput(item, form.item_specifics, String(form.title || ''))) : {};
   const next = { ...attrs, ...music, ...coinFacts, ebay_category_id: String(Object.prototype.hasOwnProperty.call(form, 'category_id') ? form.category_id ?? '' : attrs.ebay_category_id || ''), ebay_category_path: String(Object.prototype.hasOwnProperty.call(form, 'category_path') ? form.category_path ?? '' : categoryChanged ? '' : attrs.ebay_category_path || ''), ebay_category_name: String(form.category || (categoryChanged ? '' : attrs.ebay_category_name) || ''), ebay_condition_id: String(Object.prototype.hasOwnProperty.call(form, 'condition_id') ? form.condition_id ?? '' : (categoryChanged ? '' : attrs.ebay_condition_id) || ''), ebay_listing_media: photos, ebay_listing_options: options, ...(Object.keys(music).length ? { ...(confirmedMusic ? { ebay_item_specifics: Object.entries(specifics).map(([name, value]) => ({ name, value })) } : {}), _music_evidence: evidence, ...(Object.entries(music).some(([key, value]) => attrs[key] !== value) ? { _music_quick_sale: null } : {}) } : {}) };
-  const notes = String(form.condition_description ?? ''), media = [...new Set([...itemPhotos(item).map(photo => photo.original), ...uploads])];
+  // NumisEdge derivatives are metadata, never canonical original media.
+  const derivatives = new Set(Object.values(asRecord(attrs._smart_studio_images)).map(asRecord).flatMap(row => [row.enhancedUri, row.transparentUri, row.maskUri, ...Object.values(asRecord(row.variants))]));
+  const originalUploads = numismatic ? uploads.filter(url => !derivatives.has(url)) : uploads;
+  const notes = String(form.condition_description ?? ''), media = [...new Set([...itemPhotos(item).map(photo => photo.original), ...originalUploads])];
   const originals = new Set(itemPhotos(item).map(photo => photo.original));
-  const needsWrite = !jsonEqual(next, attrs) || String(item.condition_notes || '') !== notes || uploads.some(url => !originals.has(url));
+  const needsWrite = !jsonEqual(next, attrs) || String(item.condition_notes || '') !== notes || originalUploads.some(url => !originals.has(url));
   if (!needsWrite) return item;
   if (!item.updated_at) throw new Error('Saved stock version is unavailable. Your edits remain on screen; reload before retrying.');
-  const result = await client.from('items').update({ attributes: next, condition_notes: notes, ...(uploads.length ? { media } : {}) }).eq('id', item.id).eq('tenant_id', item.tenant_id).eq('updated_at', item.updated_at).select('*').maybeSingle();
+  const result = await client.from('items').update({ attributes: next, condition_notes: notes, ...(originalUploads.length ? { media } : {}) }).eq('id', item.id).eq('tenant_id', item.tenant_id).eq('updated_at', item.updated_at).select('*').maybeSingle();
   if (result.error || !result.data) throw new Error(result.error?.message || 'Stock changed while retaining category and condition. Your edits remain on screen; reload this same draft.');
   return result.data as Record<string, unknown>;
 }

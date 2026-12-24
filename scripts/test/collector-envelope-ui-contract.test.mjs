@@ -19,7 +19,8 @@ test('evidence review offers explicit same-envelope rereading and never promotes
 test('worker checkpoints a single automatic reread before shared draft preparation and preserves publication safeguards', () => {
   const source = readFileSync('src/lib/rapidCoinPreparation.ts', 'utf8');
   assert.match(source, /!job\.checkpoint\.envelopeReadAttempted/);
-  assert.ok(source.indexOf('await keep({ envelopeReadAttempted: true })') < source.indexOf('await readCollectorEnvelope'));
+  assert.ok(source.indexOf('await keep({ envelopeReadAttempted: true, envelopeReadVersion:') < source.indexOf('await readCollectorEnvelope'));
+  assert.match(source, /envelopeReadError === 'Acquisition context is invalid or too long\.'/);
   assert.ok(source.indexOf('await persistCollectorEnvelope') < source.indexOf('const draft = await prepareStableQuickCapture'));
   assert.doesNotMatch(source, /route:\s*['"]publish|chat\/completions/);
 });
