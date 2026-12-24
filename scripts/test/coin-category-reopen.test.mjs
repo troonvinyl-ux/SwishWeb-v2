@@ -29,6 +29,7 @@ test('a failed live lookup preserves the same draft and does not silently clear 
   const { useListingCategorySuggestion } = loadRapidTypescript('src/hooks/useListingCategorySuggestion.ts', {
     react: { useState: value => [value, () => {}], useRef: value => ({ current: value }) }, '@/hooks/useCoinCategoryAutoselect': { useCoinCategoryAutoselect() {} }, sonner: { toast: { success: () => assert.fail('No successful selection'), error: value => notices.push(value) } },
     '@/lib/supabase': { getSupabaseClientAsync: async () => ({}) }, '@/lib/niche': { getActiveNicheId: () => 'coins' }, '@/lib/listingSubmission': { listingNicheId: () => 'coins' }, '@/lib/itemPhotos': { asRecord: rapidRecord },
+    '@/hooks/useListingCategoryBrowser': { useListingCategoryBrowser: () => ({ selecting: false }) },
     '@/lib/scopedCategoryLookup': { lookupScopedListingCategory: async () => { throw new Error('No relevant ancient coin category returned'); } },
   });
   await useListingCategorySuggestion(draft, 'seller', 'tenant').suggest();
@@ -41,6 +42,7 @@ test('a replacement preserves seller title, notes and pricing and resets only ca
   const { useListingCategorySuggestion } = loadRapidTypescript('src/hooks/useListingCategorySuggestion.ts', {
     react: { useState: value => [value, () => {}], useRef: value => ({ current: value }) }, '@/hooks/useCoinCategoryAutoselect': { useCoinCategoryAutoselect() {} }, sonner: { toast: { success: value => notices.push(value), error: value => notices.push(value) } },
     '@/lib/supabase': { getSupabaseClientAsync: async () => ({}) }, '@/lib/niche': { getActiveNicheId: () => 'coins' }, '@/lib/listingSubmission': { listingNicheId: () => 'coins' }, '@/lib/itemPhotos': { asRecord: rapidRecord },
+    '@/hooks/useListingCategoryBrowser': { useListingCategoryBrowser: () => ({ selecting: false }) },
     '@/lib/scopedCategoryLookup': { lookupScopedListingCategory: async input => { assert.equal(input.title, title); return { id: '910002', name: 'Roman Imperial', categoryPath }; } },
   });
   await useListingCategorySuggestion(draft, 'seller', 'tenant').suggest();

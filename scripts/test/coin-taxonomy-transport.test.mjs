@@ -12,7 +12,7 @@ test('shared snake-case, wrapped data, and raw eBay category/ancestor transports
     { success: true, suggestions: [leaf] },
   ]) assert.equal((await lookup.lookupListingCategory('tenant', context.title, async () => ({ data, error: null }), context)).id, leaf.id);
 });
-test('native leaf labels do not require extra ancestry lookups, but absent leaf proof is never guessed', async () => {
+test('native leaf labels avoid extra requests, while missing leaf proof must pass live requirements', async () => {
   const calls = [];
   const result = await lookup.lookupListingCategory('tenant', context.title, async (_endpoint, body) => {
     calls.push(body);
@@ -20,7 +20,13 @@ test('native leaf labels do not require extra ancestry lookups, but absent leaf 
   }, context);
   assert.deepEqual(result, { id: leaf.id, name: leaf.name });
   assert.equal(calls.length, 1); assert.equal(calls[0].route, 'get_category_suggestions');
-  await assert.rejects(lookup.lookupListingCategory('tenant', context.title, async () => ({ data: { suggestions: [{ id: leaf.id, name: leaf.name }] }, error: null }), context), /coin category/);
+  const checked = [];
+  const verified = await lookup.lookupListingCategory('tenant', context.title, async (_endpoint, body) => {
+    checked.push(body.route);
+    return { data: body.route === 'get_category_aspects' ? { success: true, category_id: leaf.id, marketplace_id: 'EBAY_GB', is_leaf_category: true, aspects: [] } : { suggestions: [{ id: leaf.id, name: leaf.name }] }, error: null };
+  }, context);
+  assert.equal(verified.id, leaf.id); assert.deepEqual(checked, ['get_category_suggestions', 'get_category_aspects']);
+  await assert.rejects(lookup.lookupListingCategory('tenant', context.title, async () => ({ data: { suggestions: [{ id: leaf.id, name: leaf.name }] }, error: null }), context), /verify.*leaf category/);
 });
 test('explicit invalidity, a different validated ID, another marketplace and absent leaf proof never become selections', () => {
   for (const data of [{ success: true, valid: false }, { success: true, categoryId: '981999', isLeaf: true }, { success: true, is_leaf: false }, { success: true, marketplace_id: 'EBAY_US', isLeaf: true }]) assert.equal(taxonomy.validatedTaxonomyRow(data, leaf).isLeaf, false);

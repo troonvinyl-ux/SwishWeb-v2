@@ -9,6 +9,8 @@ import { readAcceptedPublication, retainAcceptedPublication, clearAcceptedPublic
 import { listingClarification, type ListingHelp } from '@/lib/listingClarification';
 import { listingNicheId, readSubmissionListing, prepareSharedSubmission } from '@/lib/listingSubmission';
 import { coinListingCategoryIssue } from '@/lib/listingCoinCategory';
+import { coinListingInput } from '@/lib/coinListingInput';
+import { verifyListingCategory } from '@/lib/verifyListingCategory';
 import { completeScanToLive } from '@/lib/scanToLiveTiming';
 import { hydrateListingEditor } from '@/lib/listingEditorData';
 import { hasLiveSibling } from '@/lib/inventoryLifecycle';
@@ -92,10 +94,18 @@ export function useListingEditorActions(draft: ReturnType<typeof useListingEdito
       const form = draft.dirtyRef.current ? await saveCurrent() : await readCleanSavedDraft(client, before);
       const savedCategoryIssue = coinListingCategoryIssue(form, draft.item);
       if (savedCategoryIssue) throw new Error(savedCategoryIssue);
+      const revision = draft.revisionRef.current;
+      const selectedCategoryId = String(form.category_id || '').trim();
+      if (nicheId === 'coins') await verifyListingCategory(tenantId,
+        { id: selectedCategoryId, name: String(form.category || ''), categoryPath: String(form.category_path || '') },
+        (endpoint, body) => callEdgeFunction(endpoint, body, client),
+        { nicheId, specialistId: String(draft.item.specialist_id || ''), title: String(form.title || ''), attributes: coinListingInput(draft.item, form.item_specifics, String(form.title || '')), isCurrent: () => isCurrent() && draft.revisionRef.current === revision });
       const current = await prepareSharedSubmission(client, tenantId, id);
-      if (!isCurrent()) throw new Error('The open listing changed. No eBay request was sent.');
+      if (!isCurrent() || draft.revisionRef.current !== revision) throw new Error('The open listing changed. No eBay request was sent.');
+      if (current.publish_claim_id) throw new Error('SWISH is already processing this submission. Use Refresh status rather than submitting again.');
+      if (String(current.category_id || '') !== selectedCategoryId) throw new Error('The saved eBay category changed during submission. Refresh this draft and check its category; nothing was submitted.');
       if (rapid) rapidAttempted = await beginRapidPublication(userId, tenantId, id);
-      const result = await callEdgeFunction<Record<string, unknown>>('swish-ebay-list', { route: 'publish', tenantId, nicheId, listingId: id, listingType: form.listing_type || 'FixedPriceItem', auctionDays: Number(form.auction_duration || 7), startPrice: Number(form.start_price || form.price), reservePrice: Number(form.reserve_price || 0) || undefined, categoryId: String(current.category_id || form.category_id || ''), conditionId: String(form.condition_id || ''), mediaUrls: draft.photos }, client);
+      const result = await callEdgeFunction<Record<string, unknown>>('swish-ebay-list', { route: 'publish', tenantId, nicheId, listingId: id, listingType: form.listing_type || 'FixedPriceItem', auctionDays: Number(form.auction_duration || 7), startPrice: Number(form.start_price || form.price), reservePrice: Number(form.reserve_price || 0) || undefined, categoryId: selectedCategoryId, conditionId: String(form.condition_id || ''), mediaUrls: draft.photos }, client);
       const acceptedBody = result.error ? asRecord(result.error.body) : asRecord(result.data);
       const returnedId = String(acceptedBody.externalListingId || acceptedBody.external_listing_id || acceptedBody.itemId || '');
       if (/^\d{6,20}$/.test(returnedId) && (acceptedBody.success === true || acceptedBody.accepted === true)) {

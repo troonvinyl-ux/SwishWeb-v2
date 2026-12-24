@@ -12,6 +12,9 @@ import { itemPhotos, asRecord } from '@/lib/itemPhotos';
 import { attachCollectorEvidence } from '@/lib/collectorEnvelopeLead';
 import { readCollectorEnvelope } from '@/lib/readCollectorEnvelope';
 import { persistCollectorEnvelope } from '@/lib/persistCollectorEnvelope';
+import { assembleCoinAttributionCopy } from '@/lib/coinAttributionCopy';
+import { scanListingAttributes } from '@/lib/scanListingFields';
+import { coinIdentificationRequest, COIN_ACQUISITION_CONTEXT, COIN_IDENTIFICATION_REQUEST_VERSION } from '@/lib/coinIdentificationRequest';
 import type { CaptureScope, CaptureCheckpoint } from '@/types/capture';
 import type { RapidCoinJob } from '@/types/rapidCoin';
 /** Adapter to SWISH's existing identify, Numista, market, background removal and canonical draft engines. */
@@ -31,11 +34,11 @@ export async function prepareRapidCoin(scope: CaptureScope, initial: RapidCoinJo
     const selected = [...photos.filter(photo => ['obverse', 'reverse', 'envelope'].includes(photo.slotId)), ...photos.filter(photo => !['obverse', 'reverse', 'envelope'].includes(photo.slotId))].slice(0, 8);
     const prepared = await prepareScanPhotos(selected), faces = await prepareNumistaFaces(prepared);
     if (prepared.images.some(image => image.length > 800000) || JSON.stringify(prepared).length > 5500000) throw new Error('Analysis copies exceed the shared safe limit. Originals remain saved.');
-    const payload = { ...prepared, numistaImages: faces, specialistId: 'coins', captureMode: engineMode,
-      acquisitionContext: RAPID_COIN_INSTRUCTIONS,
+    const payload = coinIdentificationRequest({ ...prepared, numistaImages: faces, specialistId: 'coins', captureMode: engineMode,
+      acquisitionContext: COIN_ACQUISITION_CONTEXT,
       knownAttributes: { ...numistaIdentifyKnownAttributes(typeId || ''), weight: Number(job.answers.weight) || undefined, diameter: Number(job.answers.diameter) || undefined,
-        customNotes: `${RAPID_COIN_INSTRUCTIONS}\nSeller notes: ${job.answers.notes || ''}\n${typeId ? `Seller explicitly confirms Numista N#${typeId} as the research anchor.` : 'No seller-confirmed catalogue reference.'}`,
-        existingAttributes: { captureMode: engineMode, collectorEnvelopeMode: job.mode === 'envelope', collectorNotes: job.answers.notes || '', listing_generation_instructions: RAPID_LISTING_INSTRUCTIONS } } };
+        customNotes: `${RAPID_COIN_INSTRUCTIONS}\nReturn SWISH coinPacket with literal transcript, quoted fields and limitations for any envelope/packet view; preserve uncertain readings. Also retain collector_envelope for web compatibility.\nSeller notes: ${job.answers.notes || ''}\n${typeId ? `Seller explicitly confirms Numista N#${typeId} as the research anchor.` : 'No seller-confirmed catalogue reference.'}`,
+        existingAttributes: { captureMode: engineMode, collectorEnvelopeMode: job.mode === 'envelope', collectorNotes: job.answers.notes || '', listing_generation_instructions: RAPID_LISTING_INSTRUCTIONS } } });
     if (new TextEncoder().encode(JSON.stringify({ ...payload, tenantId: scope.tenantId, nicheId: scope.nicheId })).byteLength > 6000000) throw new Error('Combined Numista and analysis copies exceed the shared request limit. Originals remain retained.');
     const response = await captureRequest(scope, 'swish-identify', payload);
     const wrapped = captureRecord(response.result), result = captureRecord(response.identification ?? wrapped.identification ?? response.result ?? response);
@@ -53,6 +56,13 @@ export async function prepareRapidCoin(scope: CaptureScope, initial: RapidCoinJo
         ...(typeId ? { seller_confirmed_numista: typeId } : {}) },
       ...(!anchor.catalogueRetrieved ? { canonicalTitle: attachCollectorEvidence(result, evidence).canonicalTitle || result.canonicalTitle } : {}) } });
   }
+  // A previous backend response may already contain native packet OCR that the old web parser missed.
+  const recoveredEvidence = collectorEvidence(job.checkpoint.identification || {});
+  if (recoveredEvidence.transcriptionAvailable && !job.evidence?.transcriptionAvailable) {
+    job = await changeRapidJob(job.id, job.scope, current => ({ ...current, evidence: recoveredEvidence,
+      checkpoint: { ...current.checkpoint, identification: attachCollectorEvidence(current.checkpoint.identification || {}, recoveredEvidence) } }));
+    if (job.checkpoint.itemId) job = await persistCollectorEnvelope(scope, job, { identification: job.checkpoint.identification!, evidence: recoveredEvidence });
+  }
   const result = job.checkpoint.identification!, referenceAnswers = typeId ? canonicalCoinReferenceAnswers(job.answers, typeId) : job.answers;
   const answers = { ...referenceAnswers, condition: job.answers.condition || captureText(result.condition), listing_generation_instructions: RAPID_LISTING_INSTRUCTIONS };
   if (!rapidBuyerSlots(job).includes('obverse') || !rapidBuyerSlots(job).includes('reverse')) throw new Error('A required face was classified as identification evidence. Correct its role before continuing.');
@@ -64,15 +74,18 @@ export async function prepareRapidCoin(scope: CaptureScope, initial: RapidCoinJo
   // One automatic envelope-first reread uses full saved originals, not the reduced generic scan copies.
   // Persist its result before draft preparation so a later save error cannot hide the identified coin.
   const retainedEvidence = collectorEvidence(job.checkpoint.identification || {});
-  if (job.photos.some(photo => photo.slotId === 'envelope') && !retainedEvidence.transcriptionAvailable && !job.checkpoint.envelopeReadAttempted) {
-    await keep({ envelopeReadAttempted: true });
+  // Only a known preflight validation rejection permits one automatic retry after this transport repair.
+  // Timeouts/unknown outcomes remain explicit seller retries, never automatic paid replay.
+  const rejectedOldRead = job.checkpoint.envelopeReadError === 'Acquisition context is invalid or too long.' && job.checkpoint.envelopeReadVersion !== COIN_IDENTIFICATION_REQUEST_VERSION;
+  if (job.photos.some(photo => photo.slotId === 'envelope') && !retainedEvidence.transcriptionAvailable && (!job.checkpoint.envelopeReadAttempted || rejectedOldRead)) {
+    await keep({ envelopeReadAttempted: true, envelopeReadVersion: COIN_IDENTIFICATION_REQUEST_VERSION });
     const read = await readCollectorEnvelope(scope, job, engineMode).then(value => ({ value, error: '' })).catch((cause: unknown) => ({ value: null, error: cause instanceof Error ? cause.message : 'Envelope text was not returned.' }));
     await assertCaptureScope(scope);
     if (read.value) job = await persistCollectorEnvelope(scope, job, read.value);
     else await keep({ envelopeReadError: read.error });
   }
   const draft = await prepareStableQuickCapture({ scope, photos, specialistId: 'coins', mode: engineMode, answers, checkpoint: job.checkpoint,
-    stableItemId: job.id, buyerSlots: rapidBuyerSlots(job), transformGenerated: rapidListingCopy, onCheckpoint: keep,
+    stableItemId: job.id, buyerSlots: rapidBuyerSlots(job), transformGenerated: value => assembleCoinAttributionCopy(rapidListingCopy(value), scanListingAttributes(job.checkpoint.identification || result, answers)), onCheckpoint: keep,
     onProgress: message => { console.log('[SWISH rapid] Stage', job.id, message); } });
   // The shared quick-capture engine already prepares the pair once, before generating the draft.
   // A fallback remains a valid draft. Do not spend credits or process derivatives again here.
@@ -85,5 +98,5 @@ export async function prepareRapidCoin(scope: CaptureScope, initial: RapidCoinJo
   if (saved.error || !saved.data) throw new Error('Photo selection changed. Review the same saved draft; originals are retained.');
   const missingTranscription = job.mode === 'envelope' && !job.evidence?.transcriptionAvailable;
   await changeRapidJob(job.id, job.scope, current => ({ ...current, processing: 'ready', lease: undefined, draft: { ...draft, photos: selected },
-    message: missingTranscription ? 'Envelope transcription was not returned. Review the original envelope or add seller notes; the factual draft remains editable.' : job.evidence?.discrepancies.length ? 'Compare the highlighted evidence discrepancies.' : 'Draft prepared. Review the item, price and delivery before publishing.' }));
+    message: missingTranscription ? `Envelope text is not available. Open Identification evidence → Read envelope again; this uses the same saved coin.${job.checkpoint.envelopeReadError ? ` Last read: ${job.checkpoint.envelopeReadError}` : ''}` : job.evidence?.discrepancies.length ? 'Compare the highlighted evidence discrepancies.' : 'Draft prepared. Review the item, price and delivery before publishing.' }));
 }

@@ -25,7 +25,7 @@ test('unrelated, supply, wrong-object and non-leaf categories do not become coin
   for (const row of [art, { ...liveCoin, name: 'Coin Holders' }, { ...liveCoin, name: 'Coins', categoryPath: 'Art > Coins' }, { ...liveCoin, name: 'Banknotes' }, { ...liveCoin, isLeaf: false }, { ...liveCoin, id: 'AI guess' }]) {
     let calls = 0;
     await assert.rejects(lookup.lookupListingCategory('tenant', 'Portrait', async () => { calls++; return ok([row]); }, context), /coin category/);
-    assert.equal(calls, 4, 'Shared title lookup and one country retry remain bounded');
+    assert.equal(calls, 8, 'Shared title/country lookup and native root recovery remain bounded');
   }
 });
 test('coin relevance handles genuine country, ancient and hammered leaves without inventing attribution', () => {

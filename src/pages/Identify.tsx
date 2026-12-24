@@ -376,14 +376,24 @@ export default function Identify() {
     if (!sb || !itemId) return urls;
 
     let index = 0;
-    for (const [side, img] of images) {
+    const faceOrder = ['obverse', 'reverse', 'edge', 'detail', 'reference', 'extra'];
+    const ordered = [...images.entries()].sort(([left], [right]) => (faceOrder.indexOf(left) < 0 ? 99 : faceOrder.indexOf(left)) - (faceOrder.indexOf(right) < 0 ? 99 : faceOrder.indexOf(right)));
+    for (const [side, img] of ordered) {
       index += 1;
       setProgressMsg(`Saving ${side} image…`);
       const ext = (img.file.name.split('.').pop() || 'jpg').replace(/[^a-z0-9]/gi, '') || 'jpg';
       // Match the existing SWISH App item-images bucket and item-scoped path policy.
-      const path = `${itemId}/${index}_${side}.${ext}`;
       try {
-        const { data, error } = await sb.storage.from('item-images').upload(path, img.file, { upsert: true, contentType: img.file.type || 'image/jpeg' });
+        const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await img.file.arrayBuffer())), byte => byte.toString(16).padStart(2, '0')).join('');
+        const path = `${itemId}/${index}_${side}_${hash}.${ext}`;
+        const bucket = sb.storage.from('item-images');
+        const uploaded = await bucket.upload(path, img.file, { upsert: false, contentType: img.file.type || 'image/jpeg' });
+        let { data, error } = uploaded;
+        if (error) {
+          const existing = await bucket.download(path);
+          const digest = existing.data ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await existing.data.arrayBuffer())), byte => byte.toString(16).padStart(2, '0')).join('') : '';
+          if (!existing.error && digest === hash) { data = { path, id: '', fullPath: `item-images/${path}` }; error = null; }
+        }
         if (!error && data) {
           const { data: urlData } = sb.storage.from('item-images').getPublicUrl(path);
           if (urlData?.publicUrl) {

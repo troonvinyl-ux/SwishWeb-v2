@@ -18,10 +18,14 @@ export default function CameraPreview({ camera, barcode, grid, coin, record = fa
     window.addEventListener('resize', measure); measure();
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
   }, [measure]);
+  const markReady = useCallback((element: HTMLVideoElement) => {
+    measure(); camera.setReady(element.readyState >= 2 && element.videoWidth > 0 && element.videoHeight > 0);
+  }, [measure, camera.setReady]);
+  useEffect(() => { if (camera.active && videoRef.current) markReady(videoRef.current); }, [camera.active, videoRef, markReady]);
   const crop = source.width ? cameraCrop(source.width, source.height, camera.digitalZoom) : null;
   return <div ref={container} className="capture-preview-container">
     <div className="capture-preview-plane" style={{ width: size.width || '100%', height: size.height || '100%' }}>
-      <video ref={camera.attachVideo} autoPlay playsInline muted style={{ transform: `scale(${crop ? source.width / crop.width : 1}, ${crop ? source.height / crop.height : 1})` }} onCanPlay={event => { measure(); camera.setReady(event.currentTarget.readyState >= 2); }} onEmptied={() => camera.setReady(false)} onLoadedMetadata={measure} onResize={measure} aria-label={barcode ? 'Live barcode camera' : 'Live camera with capture zoom'} />
+      <video ref={camera.attachVideo} autoPlay playsInline muted style={{ transform: `scale(${crop ? source.width / crop.width : 1}, ${crop ? source.height / crop.height : 1})` }} onCanPlay={event => markReady(event.currentTarget)} onLoadedData={event => markReady(event.currentTarget)} onPlaying={event => markReady(event.currentTarget)} onEmptied={() => camera.setReady(false)} onLoadedMetadata={event => markReady(event.currentTarget)} onResize={measure} aria-label={barcode ? 'Live barcode camera' : 'Live camera with capture zoom'} />
       {camera.active && camera.ready && <><div aria-hidden="true" className={barcode ? 'capture-frame is-barcode' : coin ? 'capture-frame is-coin' : record ? 'capture-frame is-record' : 'capture-frame'} style={(coin || record) && !barcode ? { width: Math.min(size.width, size.height) * (record ? 0.9 : 0.72), height: Math.min(size.width, size.height) * (record ? 0.9 : 0.72) } : undefined} />{grid && !barcode && <div aria-hidden="true" className={record ? 'capture-grid is-record' : 'capture-grid'} style={record ? { width: Math.min(size.width, size.height) * 0.9, height: Math.min(size.width, size.height) * 0.9 } : undefined}>{Array.from({ length: 9 }, (_, index) => <span key={index} />)}</div>}</>}
     </div>
   </div>;
