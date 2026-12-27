@@ -36,3 +36,13 @@ test('an empty or generic response is not fabricated into a successful transcrip
   const job = rapidFixture(1, { checkpoint: { photos: Object.fromEntries(['envelope', 'obverse', 'reverse'].map(slot => [slot, `https://fixture.invalid/${slot}.jpg`])) } });
   await assert.rejects(read.readCollectorEnvelope({ userId: 'seller', tenantId: 'tenant', nicheId: 'coins' }, job, 'item'), /did not return readable/);
 });
+test('private packet originals are signed only for the OCR request and never persisted as public media',async()=>{
+ const job=rapidFixture(1,{stockReference:'0041',checkpoint:{privatePhotos:{envelope:'tenant/coin/envelope.jpg'},photos:{obverse:'https://fixture.invalid/front.jpg',reverse:'https://fixture.invalid/back.jpg'}}});
+ const requests=[];
+ const read=loadRapidTypescript('src/lib/readCollectorEnvelope.ts',{'@/lib/captureRequest':{...capture,assertCaptureScope:async()=>{},captureRequest:async(_scope,_name,body)=>{requests.push(body);return {identification:{attributes:{collector_envelope:returned}}};}},'@/lib/rapidCoinPolicy':policy,'@/lib/numistaCapture':{numistaIdentifyKnownAttributes:()=>({})}});
+ const scope={userId:'seller',tenantId:'tenant',nicheId:'coins',client:{storage:{from(bucket){assert.equal(bucket,'swish-coin-private-evidence');return {createSignedUrl:async(path,seconds)=>{assert.equal(path,job.checkpoint.privatePhotos.envelope);assert.equal(seconds,300);return {data:{signedUrl:'https://fixture.invalid/private?token=temporary'},error:null};}};}}}};
+ await read.readCollectorEnvelope(scope,job,'item');
+ assert.match(requests[0].images[0],/token=temporary/);
+ assert.equal(job.checkpoint.photos.envelope,undefined);
+ assert.equal(job.checkpoint.privatePhotos.envelope,'tenant/coin/envelope.jpg');
+});

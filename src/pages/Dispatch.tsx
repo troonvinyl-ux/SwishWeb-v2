@@ -1,3 +1,4 @@
+import { orderStockReference } from '@/lib/rapidStockReference';
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentTenantId } from '@/hooks/useCurrentTenantId';
@@ -22,7 +23,7 @@ export default function Dispatch() {
     ['surplus_flip', 'surplus-flip', 'surplus_trader', 'catalog_flip', 'catalog_surplus'].includes(activeNiche) ? ['surplus_trader', 'surplus_flip'] :
     ['coins', 'coins_uk', 'coins_world', 'coins_currency', 'banknotes', 'gold', 'silver', 'islamic_silver', 'ancient_artefacts', 'numismatic'].includes(activeNiche) ? ['coins', 'coins_uk', 'coins_world', 'coins_currency', 'banknotes', 'gold', 'silver', 'islamic_silver', 'ancient_artefacts', 'numismatic', 'curiosities_collectibles'] : [];
   const { data, isLoading, error } = useTable('orders', {
-    select: '*, items!inner(specialist_id)',
+    select: '*, items!inner(specialist_id,sku)',
     filter: { tenant_id: tenantId, marketplace_id: 'ebay', status: 'awaiting_dispatch' },
     inFilter: specialistIds.length ? { 'items.specialist_id': specialistIds } : undefined,
     enabled: Boolean(tenantId) && specialistIds.length > 0,
@@ -91,7 +92,7 @@ export default function Dispatch() {
                   <div className="flex-1 min-w-48">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-sm">{truncate((o.item_title || o.external_order_id || 'Order') as string, 40)}</span>
-                      {isLate && <span className="status-error">LATE</span>}
+                      {orderStockReference(o) && <span className="font-mono font-semibold">SKU {orderStockReference(o)}</span>}{isLate && <span className="status-error">LATE</span>}
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5">
                       {(o.buyer_name || o.buyer_username || 'Buyer') as string} · {(o.platform || '') as string}

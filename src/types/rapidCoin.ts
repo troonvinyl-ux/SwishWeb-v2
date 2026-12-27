@@ -8,7 +8,7 @@ export interface CollectorEvidence { transcription: string; fields: CoinEvidence
 export interface RapidPhoto { id: string; slotId: string; label: string; role: 'coin' | 'evidence'; name: string; type: string; }
 export interface RapidCoinJob {
   id: string; scope: string; userId: string; tenantId: string; batchId: string; sequence: number; mode: RapidMode;
-  createdAt: number; updatedAt: number; photos: RapidPhoto[]; answers: Record<string, string>; enqueued: boolean;
+  stockReference?: string; createdAt: number; updatedAt: number; photos: RapidPhoto[]; answers: Record<string, string>; enqueued: boolean;
   processing: RapidProcessing; publication: RapidPublication; checkpoint: CaptureCheckpoint; draft?: CaptureDraft;
   evidence?: CollectorEvidence; message: string; externalId?: string; lease?: { owner: string; until: number };
   deferred?: boolean; feedbackId?: string;

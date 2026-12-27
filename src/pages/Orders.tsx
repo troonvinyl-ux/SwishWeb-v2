@@ -1,3 +1,4 @@
+import { orderStockReference } from '@/lib/rapidStockReference';
 import { useState } from 'react';
 import { useTable } from '@/hooks/useSupabaseQuery';
 import { formatCurrency, formatDate, formatDateTime, statusVariant, truncate } from '@/lib/utils';
@@ -16,7 +17,7 @@ export default function Orders() {
   const [status, setStatus] = useState('');
 
   const { data, isLoading, error } = useTable('orders', {
-    select: '*, items(specialist_id)',
+    select: '*, items(specialist_id,sku)',
     order: { column: 'created_at', ascending: false },
     filter: { tenant_id: tenantId, ...(status ? { status } : {}) },
     enabled: Boolean(tenantId) && specialistIds.length > 0,
@@ -80,7 +81,7 @@ export default function Orders() {
                   <tr key={o.id as string}>
                     <td><span className="text-xs font-mono text-muted-foreground">{(o.external_order_id || o.order_id || (o.id as string).slice(0, 8)) as string}</span></td>
                     <td className="text-xs">{(o.buyer_name || o.buyer_username || '—') as string}</td>
-                    <td className="text-xs">{truncate((o.item_title || '—') as string, 35)}</td>
+                    <td className="text-xs">{truncate((o.item_title || '—') as string, 35)}{orderStockReference(o) && <div className="font-mono font-semibold">SKU {orderStockReference(o)}</div>}</td>
                     <td className="text-xs capitalize">{(o.platform || '—') as string}</td>
                     <td>{o.status ? <span className={statusVariant(o.status as string)}>{o.status as string}</span> : '—'}</td>
                     <td className="text-right text-xs font-semibold swish-gold">{formatCurrency((o.total_amount || o.sale_price) as number)}</td>

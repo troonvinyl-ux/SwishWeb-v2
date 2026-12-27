@@ -1,3 +1,4 @@
+import { isPrivateRapidSlot } from '@/lib/rapidStockReference';
 import { captureRequest, captureRecord, captureText, assertCaptureScope } from '@/lib/captureRequest';
 import { prepareScanPhotos } from '@/lib/sharedScanPhotos';
 import { loadCaptureProfile } from '@/lib/nativeCaptureProfiles';
@@ -31,12 +32,12 @@ export async function prepareRapidCoin(scope: CaptureScope, initial: RapidCoinJo
     });
   };
   if (!job.checkpoint.identification) {
-    const selected = [...photos.filter(photo => ['obverse', 'reverse', 'envelope'].includes(photo.slotId)), ...photos.filter(photo => !['obverse', 'reverse', 'envelope'].includes(photo.slotId))].slice(0, 8);
+    const selected = [...photos.filter(photo => ['obverse', 'reverse', 'envelope'].includes(photo.slotId)), ...photos.filter(photo => !['obverse', 'reverse', 'envelope', 'precision'].includes(photo.slotId))].slice(0, 8);
     const prepared = await prepareScanPhotos(selected), faces = await prepareNumistaFaces(prepared);
     if (prepared.images.some(image => image.length > 800000) || JSON.stringify(prepared).length > 5500000) throw new Error('Analysis copies exceed the shared safe limit. Originals remain saved.');
     const payload = coinIdentificationRequest({ ...prepared, numistaImages: faces, specialistId: 'coins', captureMode: engineMode,
       acquisitionContext: COIN_ACQUISITION_CONTEXT,
-      knownAttributes: { ...numistaIdentifyKnownAttributes(typeId || ''), weight: Number(job.answers.weight) || undefined, diameter: Number(job.answers.diameter) || undefined,
+      knownAttributes: { ...numistaIdentifyKnownAttributes(typeId || ''), weight: Number(job.answers.weight) || undefined, diameter: Number(job.answers.diameter) || undefined, ...(job.answers._diameter_source === 'NPPS-1' ? { _diameter_source: 'NPPS-1', _precision_diameter_complete: '1' } : {}),
         customNotes: `${RAPID_COIN_INSTRUCTIONS}\nReturn SWISH coinPacket with literal transcript, quoted fields and limitations for any envelope/packet view; preserve uncertain readings. Also retain collector_envelope for web compatibility.\nSeller notes: ${job.answers.notes || ''}\n${typeId ? `Seller explicitly confirms Numista N#${typeId} as the research anchor.` : 'No seller-confirmed catalogue reference.'}`,
         existingAttributes: { captureMode: engineMode, collectorEnvelopeMode: job.mode === 'envelope', collectorNotes: job.answers.notes || '', listing_generation_instructions: RAPID_LISTING_INSTRUCTIONS } } });
     if (new TextEncoder().encode(JSON.stringify({ ...payload, tenantId: scope.tenantId, nicheId: scope.nicheId })).byteLength > 6000000) throw new Error('Combined Numista and analysis copies exceed the shared request limit. Originals remain retained.');
@@ -49,7 +50,7 @@ export async function prepareRapidCoin(scope: CaptureScope, initial: RapidCoinJo
     const attrs = captureRecord(result.attributes), roles = Array.isArray(attrs.photo_roles) ? attrs.photo_roles.map(captureRecord) : [];
     job = await changeRapidJob(job.id, job.scope, current => ({ ...current, evidence, photos: current.photos.map(photo => {
       const role = roles.find(row => row.slotId === photo.slotId)?.role;
-      return { ...photo, role: photo.slotId === 'envelope' || role === 'evidence' ? 'evidence' : photo.role };
+      return { ...photo, role: isPrivateRapidSlot(photo.slotId) || role === 'evidence' ? 'evidence' : photo.role };
     }) }));
     await keep({ identification: { ...result, ...(anchor.catalogueRetrieved ? { canonicalTitle: captureText(captureRecord(result.numistaVerification ?? response.numistaVerification).title) || result.canonicalTitle } : {}),
       attributes: { ...captureRecord(attachCollectorEvidence(result, evidence).attributes), _rapid_capture_id: job.id, listing_generation_instructions: RAPID_LISTING_INSTRUCTIONS,
@@ -70,7 +71,11 @@ export async function prepareRapidCoin(scope: CaptureScope, initial: RapidCoinJo
     await keep({ itemAttempted: true });
     await keep({ itemId: await persistCaptureItem(scope, result, 'coins', answers, engineMode, job.id) });
   }
-  await uploadRapidOriginals(scope, job, photos, urls => keep({ photos: urls }));
+  if (job.stockReference) {
+    const stock = await scope.client.from('items').select('sku,attributes').eq('tenant_id', scope.tenantId).eq('id', job.checkpoint.itemId!).single();
+    if (stock.error || stock.data?.sku !== job.stockReference || captureRecord(stock.data?.attributes).pack_code !== job.stockReference) throw new Error('Saved stock code does not match the packet. Draft creation stopped.');
+  }
+  await uploadRapidOriginals(scope, job, photos, (urls, privatePhotos) => keep({ photos: urls, privatePhotos }));
   // One automatic envelope-first reread uses full saved originals, not the reduced generic scan copies.
   // Persist its result before draft preparation so a later save error cannot hide the identified coin.
   const retainedEvidence = collectorEvidence(job.checkpoint.identification || {});
@@ -84,7 +89,7 @@ export async function prepareRapidCoin(scope: CaptureScope, initial: RapidCoinJo
     if (read.value) job = await persistCollectorEnvelope(scope, job, read.value);
     else await keep({ envelopeReadError: read.error });
   }
-  const draft = await prepareStableQuickCapture({ scope, photos, specialistId: 'coins', mode: engineMode, answers, checkpoint: job.checkpoint,
+  const draft = await prepareStableQuickCapture({ scope, photos: photos.filter(photo => rapidBuyerSlots(job).includes(photo.slotId)), specialistId: 'coins', mode: engineMode, answers, checkpoint: job.checkpoint,
     stableItemId: job.id, buyerSlots: rapidBuyerSlots(job), transformGenerated: value => assembleCoinAttributionCopy(rapidListingCopy(value), scanListingAttributes(job.checkpoint.identification || result, answers)), onCheckpoint: keep,
     onProgress: message => { console.log('[SWISH rapid] Stage', job.id, message); } });
   // The shared quick-capture engine already prepares the pair once, before generating the draft.
@@ -94,7 +99,7 @@ export async function prepareRapidCoin(scope: CaptureScope, initial: RapidCoinJo
   if (stock.error || !stock.data) throw new Error('Draft saved. Reopen the original item to verify photographs.');
   const presentations = itemPhotos(stock.data).filter(photo => draft.photos.includes(photo.original)).map(photo => photo.presentation);
   const selected = presentations.length ? presentations : draft.photos;
-  const saved = await scope.client.from('items').update({ attributes: { ...asRecord(stock.data.attributes), ebay_listing_media: selected, _rapid_photo_roles: job.photos.map(photo => ({ slotId: photo.slotId, label: photo.label, role: photo.role, original: job.checkpoint.photos?.[photo.slotId] })) } }).eq('id', draft.itemId).eq('tenant_id', scope.tenantId).eq('updated_at', stock.data.updated_at).select('id').maybeSingle();
+  const saved = await scope.client.from('items').update({ attributes: { ...asRecord(stock.data.attributes), ebay_listing_media: selected, _rapid_private_evidence: job.checkpoint.privatePhotos, _rapid_photo_roles: job.photos.map(photo => ({ slotId: photo.slotId, label: photo.label, role: photo.role, original: job.checkpoint.photos?.[photo.slotId] })) } }).eq('id', draft.itemId).eq('tenant_id', scope.tenantId).eq('updated_at', stock.data.updated_at).select('id').maybeSingle();
   if (saved.error || !saved.data) throw new Error('Photo selection changed. Review the same saved draft; originals are retained.');
   const missingTranscription = job.mode === 'envelope' && !job.evidence?.transcriptionAvailable;
   await changeRapidJob(job.id, job.scope, current => ({ ...current, processing: 'ready', lease: undefined, draft: { ...draft, photos: selected },
