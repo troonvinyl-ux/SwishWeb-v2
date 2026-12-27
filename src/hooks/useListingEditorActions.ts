@@ -104,7 +104,7 @@ export function useListingEditorActions(draft: ReturnType<typeof useListingEdito
       if (!isCurrent() || draft.revisionRef.current !== revision) throw new Error('The open listing changed. No eBay request was sent.');
       if (current.publish_claim_id) throw new Error('SWISH is already processing this submission. Use Refresh status rather than submitting again.');
       if (String(current.category_id || '') !== selectedCategoryId) throw new Error('The saved eBay category changed during submission. Refresh this draft and check its category; nothing was submitted.');
-      if (rapid) rapidAttempted = await beginRapidPublication(userId, tenantId, id);
+      if (rapid) rapidAttempted = await beginRapidPublication(userId, tenantId, id, client);
       const result = await callEdgeFunction<Record<string, unknown>>('swish-ebay-list', { route: 'publish', tenantId, nicheId, listingId: id, listingType: form.listing_type || 'FixedPriceItem', auctionDays: Number(form.auction_duration || 7), startPrice: Number(form.start_price || form.price), reservePrice: Number(form.reserve_price || 0) || undefined, categoryId: selectedCategoryId, conditionId: String(form.condition_id || ''), mediaUrls: draft.photos }, client);
       const acceptedBody = result.error ? asRecord(result.error.body) : asRecord(result.data);
       const returnedId = String(acceptedBody.externalListingId || acceptedBody.external_listing_id || acceptedBody.itemId || '');

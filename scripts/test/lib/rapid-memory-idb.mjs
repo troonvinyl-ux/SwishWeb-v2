@@ -11,7 +11,7 @@ export function rapidMemoryIdb() {
         objectStore(name) {
           if (!stores.includes(name)) throw Error('Wrong store');
           const request = operation => { const r = { result: undefined, error: null, onsuccess: null, onerror: null }; requests.push(() => { if (ended) return; try { r.result = clone(operation(working[name])); r.onsuccess?.(); } catch (cause) { r.error = cause; tx.error = cause; r.onerror?.(); tx.abort(); } }); if (started) queueMicrotask(step); return r; };
-          return { get: key => request(map => map.get(key)),
+          return { get: key => request(map => map.get(key)), getAll: () => request(map => [...map.values()]),
             add: (value, key = value.id) => request(map => { if (map.has(key)) throw new DOMException('Duplicate key', 'ConstraintError'); map.set(key, clone(value)); return key; }),
             put: (value, key = value.id) => request(map => { map.set(key, clone(value)); return key; }),
             index: name => { if (name !== 'scope') throw Error('Wrong index'); return { getAll: scope => request(map => [...map.values()].filter(row => row.scope === scope)) }; },

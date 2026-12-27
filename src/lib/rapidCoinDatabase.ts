@@ -1,3 +1,4 @@
+import { isRapidPackCode, nextRapidPackCode } from '@/lib/rapidPackCode';
 import type { RapidCoinJob } from '@/types/rapidCoin';
 const DATABASE = 'swish-rapid-coins-v1';
 let opening: Promise<IDBDatabase> | undefined;
@@ -38,6 +39,30 @@ export async function changeRapidJob(id: string, scope: string, update: (job: Ra
 export async function createRapidJob(job: RapidCoinJob): Promise<void> {
   const db = await rapidDatabase();
   return new Promise((resolve, reject) => { const tx = db.transaction('jobs', 'readwrite'); tx.objectStore('jobs').add(job); tx.oncomplete = () => { window.dispatchEvent(new Event('swish-rapid-change')); resolve(); }; tx.onerror = tx.onabort = () => reject(tx.error); });
+}
+/** Reserve in the existing IndexedDB job journal, serialized across tabs. */
+export async function assignRapidPackCode(id: string, scope: string, inventoryCodes: string[], requested?: string): Promise<RapidCoinJob> {
+  const db = await rapidDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('jobs', 'readwrite'), store = tx.objectStore('jobs'), read = store.getAll();
+    let result: RapidCoinJob, failure: Error | undefined;
+    read.onsuccess = () => {
+      const jobs = read.result as RapidCoinJob[], active = jobs.find(row => row.id === id && row.scope === scope);
+      try {
+        if (!active || active.enqueued) throw new Error('The current capture is unavailable.');
+        const existing = active.answers.pack_code;
+        if (isRapidPackCode(existing) && requested === undefined) { result = active; return; }
+        if (isRapidPackCode(existing) && active.photos.some(photo => photo.slotId === 'envelope')) throw new Error('The packet has already been photographed.');
+        const used = new Set([...inventoryCodes, ...jobs.filter(row => row.tenantId === active.tenantId && row.id !== id).map(row => row.answers.pack_code).filter(isRapidPackCode)]);
+        if (requested !== undefined && !isRapidPackCode(requested)) throw new Error('Enter exactly four digits.');
+        if (requested !== undefined && used.has(requested)) throw new Error('That reference is already in use.');
+        result = { ...active, answers: { ...active.answers, pack_code: requested ?? nextRapidPackCode(used) }, updatedAt: Date.now() };
+        store.put(result);
+      } catch (cause) { failure = cause instanceof Error ? cause : new Error('Reference could not be saved.'); tx.abort(); }
+    };
+    tx.oncomplete = () => { window.dispatchEvent(new Event('swish-rapid-change')); resolve(result); };
+    tx.onabort = tx.onerror = () => reject(failure || tx.error || new Error('Stock reference was not saved.'));
+  });
 }
 export async function retainRapidPhoto(id: string, scope: string, photo: RapidCoinJob['photos'][number], file: File): Promise<void> {
   const db = await rapidDatabase();

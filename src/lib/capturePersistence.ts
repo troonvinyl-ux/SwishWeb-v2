@@ -1,3 +1,4 @@
+import { checkRapidPackCode, isRapidPackCode } from '@/lib/rapidPackCode';
 import { assertCaptureScope, captureText, captureRecord } from '@/lib/captureRequest';
 import { parseNumistaNumber } from '@/lib/numistaCapture';
 import { scanPhotoStoragePath } from '@/lib/sharedScanPhotos';
@@ -7,11 +8,14 @@ import type { CaptureScope, CapturePhoto } from '@/types/capture';
 const measured = (value: string | undefined): number | null => value?.trim() && Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null;
 export async function persistCaptureItem(scope: CaptureScope, result: Record<string, unknown>, specialistId: string, answers: Record<string, string>, mode: string, stableId?: string): Promise<string> {
   await assertCaptureScope(scope);
+  const packCode = stableId && specialistId === 'coins' ? answers.pack_code : undefined;
+  if (packCode && !isRapidPackCode(packCode)) throw new Error('Invalid four-digit packet reference.');
   if (stableId) {
-    const existing = await scope.client.from('items').select('id,attributes,specialist_id').eq('id', stableId).eq('tenant_id', scope.tenantId).maybeSingle();
+    const existing = await scope.client.from('items').select('id,attributes,specialist_id,sku').eq('id', stableId).eq('tenant_id', scope.tenantId).maybeSingle();
     if (existing.error) throw new Error('Cannot inspect the original rapid-capture inventory ID. No insert was sent.');
     if (existing.data) {
       if (existing.data.specialist_id !== specialistId || captureRecord(existing.data.attributes)._rapid_capture_id !== stableId) throw new Error('Rapid capture ID belongs to a different item. No insert was sent.');
+      if (packCode && (existing.data.sku !== packCode || captureRecord(existing.data.attributes).pack_code !== packCode)) throw new Error('The saved stock reference differs from the packet. Review the existing item before continuing.');
       return String(existing.data.id);
     }
   }
@@ -21,11 +25,13 @@ export async function persistCaptureItem(scope: CaptureScope, result: Record<str
     _scan_provenance: { identification: 'AI suggestion — not physical confirmation', seller_fields: Object.keys(answers).filter(key => answers[key]?.trim()) },
     ...(coin && weight !== null ? { supplied_weight_g: weight } : {}), ...(coin && diameter !== null ? { supplied_diameter_mm: diameter } : {}) };
   const attributes = coin ? prefillCoinListingFacts(captured, captureText(result.canonicalTitle ?? result.title)) : captured;
-  const saved = await scope.client.from('items').insert({ ...(stableId ? { id: stableId } : {}), tenant_id: scope.tenantId, specialist_id: specialistId,
+  if (packCode && stableId) { await checkRapidPackCode(scope.client, scope.tenantId, packCode, stableId); await assertCaptureScope(scope); }
+  const saved = await scope.client.from('items').insert({ ...(stableId ? { id: stableId } : {}), tenant_id: scope.tenantId, specialist_id: specialistId, ...(packCode ? { sku: packCode } : {}),
     canonical_title: captureText(result.canonicalTitle ?? result.title), description: captureText(result.description), condition: answers.condition || '',
     condition_notes: answers.condition_notes || answers.flaws || answers.issues || '', status: 'review', attributes, media: [], warnings: ['Review AI suggestions against the actual item.'],
-    ...(coin ? { weight_grams: weight, dimensions_mm: diameter !== null ? { diameter } : {} } : {}) }).select('id,attributes').single();
+    ...(coin ? { weight_grams: weight, dimensions_mm: diameter !== null ? { diameter } : {} } : {}) }).select('id,attributes,sku').single();
   if (saved.error || !saved.data?.id) throw new Error(saved.error?.message || 'Item creation was not confirmed. Inspect inventory before retrying.');
+  if (packCode && (saved.data.sku !== packCode || captureRecord(saved.data.attributes).pack_code !== packCode)) throw new Error('The item was saved but its packet reference did not match. Review the original stock item.');
   const expectedNumistaId = parseNumistaNumber(answers.numista_type_id ?? answers.numista_number);
   if (coin && expectedNumistaId) {
     const stored = captureRecord(saved.data.attributes), retainedId = parseNumistaNumber(stored.numista_type_id ?? stored.numista_number);

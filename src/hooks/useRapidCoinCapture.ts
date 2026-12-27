@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { toast } from 'sonner';
 import { useRapidCoins } from '@/contexts/RapidCoinContext';
-import { createRapidJob, changeRapidJob, retainRapidPhoto, rapidJob, rapidJobs } from '@/lib/rapidCoinDatabase';
+import { createRapidJob, changeRapidJob, retainRapidPhoto, rapidJob, rapidJobs, assignRapidPackCode } from '@/lib/rapidCoinDatabase';
+import { getSupabaseClientAsync } from '@/lib/supabase';
+import { inventoryPackCodes, isRapidPackCode } from '@/lib/rapidPackCode';
 import type { RapidCoinJob, RapidMode, RapidPhoto } from '@/types/rapidCoin';
 /** Serialize camera/import/options operations so the auto-queue timer cannot race an original-photo commit. */
 export function useRapidCoinCapture(batchId: string, initialMode: RapidMode = 'envelope') {
@@ -36,10 +38,21 @@ export function useRapidCoinCapture(batchId: string, initialMode: RapidMode = 'e
     const next: RapidCoinJob = { id, userId, tenantId, scope, batchId, sequence: rows.filter(row => row.batchId === batchId).length + 1, mode, createdAt: now, updatedAt: now, photos: [], answers: {}, enqueued: false, processing: 'captured', publication: 'none', checkpoint: {}, message: 'Original photos are retained on this device.' };
     await createRapidJob(next); accept(next); return next;
   };
+  const withReference = async (active: RapidCoinJob, requested?: string) => {
+    if (isRapidPackCode(active.answers.pack_code) && requested === undefined) return active;
+    const client = await getSupabaseClientAsync();
+    if (!client) throw new Error('Connect to SWISH before allocating a stock reference.');
+    const codes = await inventoryPackCodes(client, active.tenantId);
+    if (current.current !== identity) throw new Error('Capture workspace changed.');
+    const saved = await assignRapidPackCode(active.id, scope, codes, requested);
+    accept(saved); return saved;
+  };
+  const setReference = (code: string) => serial(async () => { await withReference(await ensure(), code); });
   const enqueue = useCallback(() => serial(async () => {
     const local = jobRef.current; if (!local) return;
-    const fresh = await rapidJob(local.id); if (!fresh || fresh.enqueued) { accept(null); return; }
+    let fresh = await rapidJob(local.id); if (!fresh || fresh.enqueued) { accept(null); return; }
     if (fresh.photos.length < 2 || fresh.mode === 'envelope' && !fresh.photos.some(photo => photo.slotId === 'envelope')) throw new Error('Capture both coin faces and, in Envelope Mode, the envelope.');
+    fresh = await withReference(fresh);
     await changeRapidJob(fresh.id, scope, value => ({ ...value, enqueued: true, message: 'Queued. Capture the next coin while SWISH prepares this draft.' }));
     accept(null); setHold(false); toast.success('Coin queued. Capture the next obverse.');
   }), [scope, batchId]);
@@ -51,7 +64,7 @@ export function useRapidCoinCapture(batchId: string, initialMode: RapidMode = 'e
   const add = (files: File[]) => {
     if (!files.length) return;
     void serial(async () => {
-      let active = await ensure();
+      let active = await withReference(await ensure());
       for (const file of files) {
         if (current.current !== identity) throw new Error('Seller workspace changed before this photo was saved.');
         if (!file.size || file.type && !file.type.startsWith('image/')) throw new Error('Choose an original image photograph.');
@@ -64,7 +77,7 @@ export function useRapidCoinCapture(batchId: string, initialMode: RapidMode = 'e
     }).catch(() => undefined);
   };
   const configure = (mode: RapidMode, answers: Record<string, string>) => serial(async () => {
-    const active = await ensure(mode), saved = await changeRapidJob(active.id, scope, row => { if (row.enqueued) throw new Error('Coin is already queued. Edit its saved draft.'); return { ...row, mode: row.photos.length ? row.mode : mode, answers }; }); accept(saved);
+    const active = await ensure(mode), saved = await changeRapidJob(active.id, scope, row => { if (row.enqueued) throw new Error('Coin is already queued. Edit its saved draft.'); return { ...row, mode: row.photos.length ? row.mode : mode, answers: { ...answers, ...(row.answers.pack_code ? { pack_code: row.answers.pack_code } : {}) } }; }); accept(saved);
   });
-  return { job, hold, setHold, saving, add, enqueue, configure, label: !job?.photos.length ? 'Coin obverse' : job.photos.length === 1 ? 'Coin reverse' : job.photos.length === 2 && job.mode === 'envelope' ? "Collector's envelope / identification ticket" : 'Additional evidence' };
+  return { job, hold, setHold, saving, add, enqueue, configure, setReference, label: !job?.photos.length ? 'Coin obverse' : job.photos.length === 1 ? 'Coin reverse' : job.photos.length === 2 && job.mode === 'envelope' ? `Write ${job.answers.pack_code || "the stock reference"} on the packet, then photograph it` : 'Additional evidence' };
 }
