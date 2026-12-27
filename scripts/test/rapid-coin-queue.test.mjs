@@ -39,3 +39,17 @@ test('publication states never enter the preparation worker or get automatically
   for (const [i, publication] of ['publishing', 'uncertain', 'accepted_pending', 'published'].entries()) await h.db.createRapidJob(rapidFixture(i + 1, { publication }));
   assert.equal(await h.claims.claimRapidJob('seller:tenant', 'tab'), null);
 });
+
+test('four-digit references skip inventory and concurrent local reservations, retain zeros and lock after the packet', async () => {
+  const h = fixture(), a = rapidFixture(1, { enqueued: false, photos: [] }), b = rapidFixture(2, { enqueued: false, photos: [] });
+  await h.db.createRapidJob(a); await h.db.createRapidJob(b);
+  const assigned = await Promise.all([h.db.assignRapidPackCode(a.id,a.scope,['0001']),h.db.assignRapidPackCode(b.id,b.scope,['0001'])]);
+  assert.deepEqual(assigned.map(row=>row.answers.pack_code).sort(), ['0002','0003']);
+  await assert.rejects(h.db.assignRapidPackCode(a.id,a.scope,['0001'],'0003'), /already in use/);
+  await assert.rejects(h.db.assignRapidPackCode(a.id,a.scope,['0001'],'12'), /four digits/);
+  await h.db.assignRapidPackCode(a.id,a.scope,['0001'],'0042');
+  assert.equal((await h.db.rapidJob(a.id)).answers.pack_code,'0042');
+  await h.db.changeRapidJob(a.id,a.scope,row=>({...row, photos: rapidFixture(1).photos}));
+  await assert.rejects(h.db.assignRapidPackCode(a.id,a.scope,[],'0043'), /photographed/);
+  assert.equal((await h.db.assignRapidPackCode(a.id,a.scope,[])).answers.pack_code,'0042');
+});

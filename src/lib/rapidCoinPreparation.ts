@@ -64,7 +64,7 @@ export async function prepareRapidCoin(scope: CaptureScope, initial: RapidCoinJo
     if (job.checkpoint.itemId) job = await persistCollectorEnvelope(scope, job, { identification: job.checkpoint.identification!, evidence: recoveredEvidence });
   }
   const result = job.checkpoint.identification!, referenceAnswers = typeId ? canonicalCoinReferenceAnswers(job.answers, typeId) : job.answers;
-  const answers = { ...referenceAnswers, condition: job.answers.condition || captureText(result.condition), listing_generation_instructions: RAPID_LISTING_INSTRUCTIONS };
+  const answers: Record<string, string> = { ...referenceAnswers, condition: job.answers.condition || captureText(result.condition), listing_generation_instructions: RAPID_LISTING_INSTRUCTIONS };
   if (!rapidBuyerSlots(job).includes('obverse') || !rapidBuyerSlots(job).includes('reverse')) throw new Error('A required face was classified as identification evidence. Correct its role before continuing.');
   if (!job.checkpoint.itemId) {
     await keep({ itemAttempted: true });
@@ -84,8 +84,9 @@ export async function prepareRapidCoin(scope: CaptureScope, initial: RapidCoinJo
     if (read.value) job = await persistCollectorEnvelope(scope, job, read.value);
     else await keep({ envelopeReadError: read.error });
   }
-  const draft = await prepareStableQuickCapture({ scope, photos, specialistId: 'coins', mode: engineMode, answers, checkpoint: job.checkpoint,
-    stableItemId: job.id, buyerSlots: rapidBuyerSlots(job), transformGenerated: value => assembleCoinAttributionCopy(rapidListingCopy(value), scanListingAttributes(job.checkpoint.identification || result, answers)), onCheckpoint: keep,
+  const { pack_code: _stockCode, ...listingAnswers } = answers;
+  const draft = await prepareStableQuickCapture({ scope, photos, specialistId: 'coins', mode: engineMode, answers: listingAnswers, checkpoint: job.checkpoint,
+    stableItemId: job.id, buyerSlots: rapidBuyerSlots(job), transformGenerated: value => assembleCoinAttributionCopy(rapidListingCopy(value), scanListingAttributes(job.checkpoint.identification || result, listingAnswers)), onCheckpoint: keep,
     onProgress: message => { console.log('[SWISH rapid] Stage', job.id, message); } });
   // The shared quick-capture engine already prepares the pair once, before generating the draft.
   // A fallback remains a valid draft. Do not spend credits or process derivatives again here.
