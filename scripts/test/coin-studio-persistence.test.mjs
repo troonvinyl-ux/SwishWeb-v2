@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import { loadRapidTypescript } from './lib/load-rapid-typescript.mjs';
-import { studioFace } from './lib/coin-studio-fixtures.mjs';
+import { numisEdgeFace as studioFace } from './lib/numis-edge-fixtures.mjs';
 globalThis.crypto ||= webcrypto;
 const photoLib = loadRapidTypescript('src/lib/itemPhotos.ts'), contract = loadRapidTypescript('src/lib/coinStudioContract.ts', { '@/lib/itemPhotos': photoLib });
 const service = loadRapidTypescript('src/lib/coinStudioPersistence.ts', { '@/lib/itemPhotos': photoLib, '@/lib/coinStudioContract': contract });

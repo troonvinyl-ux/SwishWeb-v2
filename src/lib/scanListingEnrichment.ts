@@ -1,3 +1,4 @@
+import { taxonomyPayload, taxonomyLeafFlag } from '@/lib/ebayTaxonomyResponse';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { callEdgeFunction } from '@/lib/supabase';
 import { verifyModuleScope } from '@/lib/moduleScope';
@@ -146,8 +147,9 @@ export async function enrichScannedItemForListing(input: ScanListingEnrichmentIn
       route: 'get_category_aspects', tenantId: input.tenantId, nicheId: input.nicheId, categoryId: result.category.id, forceLive: true,
     }, input.client);
     if (metadata.error) throw metadata.error;
-    if (metadata.data?.success !== true || metadata.data?.isLeaf === false) throw new Error(String(metadata.data?.error || 'Category item specifics were unavailable.'));
-    result.aspects = normalizeEbayAspects(metadata.data?.aspects);
+    const payload = taxonomyPayload(metadata.data);
+    if (payload.success !== true || taxonomyLeafFlag(asRecord(metadata.data), payload) !== true) throw new Error(String(payload.error || 'Category item specifics were unavailable.'));
+    result.aspects = normalizeEbayAspects(payload.aspects);
     const prefilled = prefillEbaySpecifics(input.attributes, result.aspects);
     result.specifics = prefilled.specifics;
     result.missingRequired = prefilled.missingRequired;
@@ -163,7 +165,7 @@ export async function enrichScannedItemForListing(input: ScanListingEnrichmentIn
     }, input.client);
     if (response?.error) throw response.error;
     if (!vinyl && response?.data?.success !== true) throw new Error('Current eBay condition choices are unavailable.');
-    const policy = vinyl ? { conditions: vinyl.conditions, required: true } : normalizeEbayConditionPolicy(asRecord(response?.data).policy, result.category.id);
+    const policy = vinyl ? { conditions: vinyl.conditions, required: true } : normalizeEbayConditionPolicy(taxonomyPayload(response?.data).policy, result.category.id);
     const candidate = ebayConditionId(input.condition);
     result.conditionId = policy.conditions.some(row => row.id === candidate) ? candidate : '';
     if (policy.required && !result.conditionId) result.conditionError = 'Choose a supported eBay condition after checking the physical item. Photos do not establish testing, grading or sealed-new status.';

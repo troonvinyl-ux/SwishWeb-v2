@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadRapidTypescript } from './lib/load-rapid-typescript.mjs';
-import { studioFace } from './lib/coin-studio-fixtures.mjs';
+import { numisEdgeFace as studioFace } from './lib/numis-edge-fixtures.mjs';
 const photos = loadRapidTypescript('src/lib/itemPhotos.ts');
 const originals = ['https://example.test/o.jpg', 'https://example.test/r.jpg'];
 function harness({ failed = false } = {}) {
@@ -23,7 +23,7 @@ function harness({ failed = false } = {}) {
 test('web crops each face through the same saved-photo worker used by the APK', async () => {
   const h = harness(), result = await h.run();
   assert.equal(result.prepared, true); assert.equal(h.requests(), 2);
-  assert.deepEqual(result.photos, ['https://example.test/studio/obverse.png', 'https://example.test/studio/reverse.png']);
+  assert.deepEqual(result.photos, ['https://example.test/studio/obverse-transparent.png', 'https://example.test/studio/reverse-transparent.png']);
 });
 test('a failed second face leaves the draft on originals rather than claiming a paired success', async () => {
   const h = harness({ failed: true }), result = await h.run();

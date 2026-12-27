@@ -25,7 +25,16 @@ export function useListingEditorDraft(id: string | undefined, tenantId: string |
       if (item.updated_at === snapshot.item.updated_at && (item.condition !== snapshot.item.condition || JSON.stringify(item.attributes) !== JSON.stringify(snapshot.item.attributes))) return;
     }
     const attrs = asRecord(item.attributes), allowed = new Set(availableItemPhotos(item));
-    const saved = Array.isArray(attrs.ebay_listing_media) ? attrs.ebay_listing_media.filter((value): value is string => typeof value === 'string' && allowed.has(value)) : [];
+    const originals = new Set(itemPhotos(item).map(photo => photo.original));
+    const retained = Object.values(asRecord(attrs._smart_studio_images)).map(asRecord);
+    const saved = Array.isArray(attrs.ebay_listing_media) ? [...new Set(attrs.ebay_listing_media.flatMap(value => {
+      if (typeof value !== 'string') return [];
+      if (allowed.has(value)) return [value];
+      // Obsolete derivatives must recover their exact retained original, not
+      // silently turn a seller's chosen photo into an empty selection.
+      const previous = retained.find(entry => [entry.enhancedUri, entry.transparentUri, entry.maskUri, ...Object.values(asRecord(entry.variants))].includes(value));
+      return previous && typeof previous.originalUri === 'string' && originals.has(previous.originalUri) ? [previous.originalUri] : [];
+    }))] : [];
     // Clean refetches adopt prepared photos and explicit empty selections; dirty edits stay protected.
     const nextPhotos = Array.isArray(attrs.ebay_listing_media) ? saved : itemPhotos(item).map(photo => photo.presentation);
     formRef.current = hydrateListingEditor(listing.data, item); itemRef.current = item; photosRef.current = nextPhotos;
