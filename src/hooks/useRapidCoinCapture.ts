@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { getSupabaseClientAsync } from '@/lib/supabase';
+import { verifyModuleScope } from '@/lib/moduleScope';
+import { isRapidStockReference, rapidCaptureSlot, isPrivateRapidSlot } from '@/lib/rapidStockReference';
+import { measurePrecisionStill } from '@/lib/precisionScan';
 import { toast } from 'sonner';
 import { useRapidCoins } from '@/contexts/RapidCoinContext';
 import { createRapidJob, changeRapidJob, retainRapidPhoto, rapidJob, rapidJobs } from '@/lib/rapidCoinDatabase';
@@ -36,35 +40,67 @@ export function useRapidCoinCapture(batchId: string, initialMode: RapidMode = 'e
     const next: RapidCoinJob = { id, userId, tenantId, scope, batchId, sequence: rows.filter(row => row.batchId === batchId).length + 1, mode, createdAt: now, updatedAt: now, photos: [], answers: {}, enqueued: false, processing: 'captured', publication: 'none', checkpoint: {}, message: 'Original photos are retained on this device.' };
     await createRapidJob(next); accept(next); return next;
   };
+  const reserve = async (active: RapidCoinJob, requested?: string, lock = false) => {
+    if (requested !== undefined && !isRapidStockReference(requested)) throw new Error('Enter exactly four digits, including leading zeros.');
+    if (requested !== undefined && active.photos.some(photo => photo.slotId === 'envelope')) throw new Error('The packet reference is locked after packet capture.');
+    const client = await getSupabaseClientAsync();
+    if (!client) throw new Error('Shared stock reference service unavailable.');
+    await verifyModuleScope(client, active.userId, active.tenantId, 'coins');
+    const result = await client.rpc('swish_reserve_coin_stock_ref', { p_tenant_id: active.tenantId, p_capture_id: active.id, p_code: requested ?? null, p_lock: lock });
+    if (result.error || !isRapidStockReference(result.data)) throw new Error(result.error?.message || 'Stock reference was not confirmed.');
+    const saved = await changeRapidJob(active.id, scope, row => ({ ...row, stockReference: result.data }));
+    accept(saved); return saved;
+  };
+  const assignReference = (requested?: string) => serial(async () => { await reserve(await ensure(), requested); });
   const enqueue = useCallback(() => serial(async () => {
     const local = jobRef.current; if (!local) return;
     const fresh = await rapidJob(local.id); if (!fresh || fresh.enqueued) { accept(null); return; }
+    if (!fresh.stockReference) throw new Error('Reserve a stock reference before saving this coin.');
+    const confirmed = await reserve(fresh, undefined, true);
+    if (confirmed.stockReference !== fresh.stockReference) throw new Error('Stock reference changed; verify the packet before saving.');
     if (fresh.photos.length < 2 || fresh.mode === 'envelope' && !fresh.photos.some(photo => photo.slotId === 'envelope')) throw new Error('Capture both coin faces and, in Envelope Mode, the envelope.');
     await changeRapidJob(fresh.id, scope, value => ({ ...value, enqueued: true, message: 'Queued. Capture the next coin while SWISH prepares this draft.' }));
     accept(null); setHold(false); toast.success('Coin queued. Capture the next obverse.');
+    await reserve(await ensure());
   }), [scope, batchId]);
   useEffect(() => {
-    if (hold || saving || !job || job.photos.length < 3 || job.enqueued) return;
+    if (hold || saving || !job || job.mode === 'envelope' || job.photos.length < 3 || job.enqueued) return;
     const timer = setTimeout(() => { void enqueue().catch(() => undefined); }, 2500);
     return () => clearTimeout(timer);
   }, [job, hold, saving, enqueue]);
-  const add = (files: File[]) => {
+  const add = (files: File[], printVerified = false) => {
     if (!files.length) return;
     void serial(async () => {
       let active = await ensure();
+      // Do not accept a packet from a multi-file import before the code has been shown.
+      if (active.mode === 'envelope' && !active.stockReference && active.photos.length + files.length > 2) throw new Error('Capture front and back first, then write the allocated reference on the packet.');
+      if (!active.stockReference) active = await reserve(active);
+
       for (const file of files) {
         if (current.current !== identity) throw new Error('Seller workspace changed before this photo was saved.');
         if (!file.size || file.type && !file.type.startsWith('image/')) throw new Error('Choose an original image photograph.');
         if (active.photos.length >= 12) throw new Error('Use up to twelve originals per coin; earlier photos remain retained.');
-        const index = active.photos.length, slotId = index === 0 ? 'obverse' : index === 1 ? 'reverse' : index === 2 && active.mode === 'envelope' ? 'envelope' : `additional_${index + 1}`;
-        const photo: RapidPhoto = { id: crypto.randomUUID(), slotId, label: slotId === 'envelope' ? "Collector's envelope / ticket (internal evidence)" : slotId === 'obverse' ? 'Coin obverse' : slotId === 'reverse' ? 'Coin reverse' : 'Additional identification evidence', role: index < 2 || active.mode === 'standard' ? 'coin' : 'evidence', name: file.name, type: file.type };
+        const index = active.photos.length, slotId = rapidCaptureSlot(index, active.mode);
+        if (slotId === 'envelope') {
+          const previous = active.stockReference;
+          active = await reserve(active, undefined, true);
+          if (active.stockReference !== previous) throw new Error('The reserved reference changed. Write the displayed code on the packet before retaking.');
+        }
+        const photo: RapidPhoto = { id: crypto.randomUUID(), slotId, label: slotId === 'precision' ? 'NumisPrecision measurement (private evidence)' : slotId === 'envelope' ? "Collector's envelope / ticket (internal evidence)" : slotId === 'obverse' ? 'Coin obverse' : slotId === 'reverse' ? 'Coin reverse' : 'Additional identification evidence', role: !isPrivateRapidSlot(slotId) && (index < 2 || active.mode === 'standard') ? 'coin' : 'evidence', name: file.name, type: file.type };
         await retainRapidPhoto(active.id, scope, photo, file); active = (await rapidJob(active.id))!;
+        if (slotId === 'precision' && printVerified && !active.answers.diameter) {
+          try {
+            const measured = await measurePrecisionStill(file, true);
+            active = await changeRapidJob(active.id, scope, row => ({ ...row, answers: { ...row.answers, diameter: String(measured.diameterMm), _diameter_source: 'NPPS-1', _precision_diameter_complete: '1' } }));
+            toast.success(`Optical diameter: ${measured.diameterMm} mm`);
+          } catch { toast.warning('Precision photo retained privately; no reliable diameter found. Enter the diameter manually or continue without it.'); }
+        }
       }
       accept(active);
     }).catch(() => undefined);
   };
   const configure = (mode: RapidMode, answers: Record<string, string>) => serial(async () => {
-    const active = await ensure(mode), saved = await changeRapidJob(active.id, scope, row => { if (row.enqueued) throw new Error('Coin is already queued. Edit its saved draft.'); return { ...row, mode: row.photos.length ? row.mode : mode, answers }; }); accept(saved);
+    const active = await ensure(mode), saved = await changeRapidJob(active.id, scope, row => { if (row.enqueued) throw new Error('Coin is already queued. Edit its saved draft.'); return { ...row, mode: row.photos.length ? row.mode : mode, answers: { ...row.answers, ...answers, ...(answers.diameter !== row.answers.diameter ? { _diameter_source: '', _precision_diameter_complete: '' } : {}) } }; }); accept(saved);
   });
-  return { job, hold, setHold, saving, add, enqueue, configure, label: !job?.photos.length ? 'Coin obverse' : job.photos.length === 1 ? 'Coin reverse' : job.photos.length === 2 && job.mode === 'envelope' ? "Collector's envelope / identification ticket" : 'Additional evidence' };
+  return { job, hold, setHold, saving, add, enqueue, configure, assignReference, label: !job?.photos.length ? 'Coin obverse' : job.photos.length === 1 ? 'Coin reverse' : job.photos.length === 2 && job.mode === 'envelope' ? (job.stockReference ? `Write ${job.stockReference} on packet, then photograph packet` : 'Reserve stock reference before packet') : job.photos.length === 3 && job.mode === 'envelope' ? 'Optional NumisPrecision measurement or Done / next coin' : 'Additional evidence' };
 }

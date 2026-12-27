@@ -21,7 +21,7 @@ export default function RapidCoinQueueCard({ job, selected, onSelect, onReview }
     <label className="rapid-select"><input type="checkbox" checked={selected} disabled={!rapidCanPublish(job)} onChange={onSelect} aria-label={`Approve coin ${job.sequence} for batch review`} /></label>
     <button type="button" className="rapid-queue-open" onClick={onReview}>
       {photo ? <img src={photo} alt={`Coin ${job.sequence} obverse`} loading="lazy" /> : <span className="rapid-number">{job.sequence}</span>}
-      <span className="min-w-0 flex-1"><strong>{job.draft?.title || candidateTitle || `Coin ${job.sequence}`}</strong><span className="rapid-state">{rapidJobStatus(job)}{job.deferred ? ' · Review later' : ''}</span><small>{evidenceLabel}</small></span>
+      <span className="min-w-0 flex-1"><strong>{job.draft?.title || candidateTitle || `Coin ${job.sequence}`}</strong>{job.stockReference && <small>Stock reference {job.stockReference}</small>}<span className="rapid-state">{rapidJobStatus(job)}{job.deferred ? ' · Review later' : ''}</span><small>{evidenceLabel}</small></span>
       <span className="rapid-price">{job.draft?.price ? formatCurrency(job.draft.price) : 'Price pending'}</span><ChevronRight size={18} />
     </button>
     {(job.processing === 'needs_attention' || Boolean(job.evidence?.discrepancies.length) || job.mode === 'envelope' && !evidence.transcriptionAvailable) && <p className="rapid-message"><AlertCircle size={18} />{job.message}</p>}

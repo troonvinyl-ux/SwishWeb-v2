@@ -8,7 +8,8 @@ async function moduleUrl(path, imports = {}) {
   const output = compile(await readFile(path, 'utf8')).outputText.replace(/(['"])(@\/[^'"]+)\1/g, (match, quote, name) => imports[name] ? JSON.stringify(imports[name]) : match);
   return `data:text/javascript;base64,${Buffer.from(output).toString('base64')}`;
 }
-const photosUrl = await moduleUrl('src/lib/itemPhotos.ts');
+const edgeUrl = await moduleUrl('src/lib/numisEdgeContract.ts');
+const photosUrl = await moduleUrl('src/lib/itemPhotos.ts', { '@/lib/numisEdgeContract': edgeUrl });
 const fieldsUrl = await moduleUrl('src/lib/identificationFields.ts');
 const imports = { '@/lib/itemPhotos': photosUrl, '@/lib/identificationFields': fieldsUrl };
 const resultUrl = await moduleUrl('src/lib/identificationResult.ts', imports);

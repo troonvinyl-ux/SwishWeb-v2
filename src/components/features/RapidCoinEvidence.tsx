@@ -22,6 +22,6 @@ export default function RapidCoinEvidence({ job }: RapidCoinEvidenceProps) {
       {evidence?.discrepancies.map((detail, index) => <p key={index} role="status" className="flex items-start gap-2 leading-7"><AlertCircle size={20} className="shrink-0" />{detail}</p>)}
       {!job.checkpoint.listingId && job.processing !== 'processing' && <RapidCoinPhotoRoles job={job} />}
       {job.checkpoint.itemId && <RapidCoinCorrection job={job} />}
-      <p className="leading-7 text-muted-foreground">Catalogue and collector evidence are research leads, not proof of authenticity or metal. Exact-variety uncertainty alone does not establish a lower price. Envelope photos stay internal unless explicitly selected in Photos.</p>
+      <p className="leading-7 text-muted-foreground">Catalogue and collector evidence are research leads, not proof of authenticity or metal. Exact-variety uncertainty alone does not establish a lower price. Packet and precision originals remain private evidence.</p>
     </div></details>;
 }

@@ -1,3 +1,4 @@
+import { orderStockReference } from '@/lib/rapidStockReference';
 import { useTable } from '@/hooks/useSupabaseQuery';
 import { useState } from 'react';
 import { useCurrentTenantId } from '@/hooks/useCurrentTenantId';
@@ -15,7 +16,7 @@ export default function EbayOrders() {
   const specialistIds = getSpecialistIdsForNiche(getActiveNicheId());
   // The existing orders table is the canonical output of swish-ebay-orders.
   const { data, isLoading } = useTable('orders', {
-    select: '*, items(specialist_id)',
+    select: '*, items(specialist_id,sku)',
     filter: { tenant_id: tenantId, marketplace_id: 'ebay' },
     order: { column: 'created_at', ascending: false },
     enabled: Boolean(tenantId) && specialistIds.length > 0,
@@ -80,7 +81,7 @@ export default function EbayOrders() {
                   <tr key={o.id as string}>
                     <td><span className="text-xs font-mono text-muted-foreground">{(o.external_order_id || o.order_id || (o.id as string).slice(0, 8)) as string}</span></td>
                     <td className="text-xs">{(o.buyer_name || o.buyer_username || '—') as string}</td>
-                    <td className="text-xs">{truncate((o.item_title || '—') as string, 35)}</td>
+                    <td className="text-xs">{truncate((o.item_title || '—') as string, 35)}{orderStockReference(o) && <div className="font-mono font-semibold">SKU {orderStockReference(o)}</div>}</td>
                     <td>{o.status ? <span className={statusVariant(o.status as string)}>{o.status as string}</span> : '—'}</td>
                     <td className="text-right text-xs font-semibold swish-gold">{formatCurrency((o.total_amount || o.sale_price) as number)}</td>
                     <td className="text-xs text-muted-foreground">{formatDate(o.created_at as string)}</td>

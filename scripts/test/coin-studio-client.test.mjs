@@ -6,7 +6,11 @@ const photos = loadRapidTypescript('src/lib/itemPhotos.ts');
 const originals = ['https://example.test/o.jpg', 'https://example.test/r.jpg'];
 function harness({ failed = false } = {}) {
   let requests = 0;
-  const faces = originals.map((uri, i) => studioFace(uri, i ? 'reverse' : 'obverse'));
+  const faces = originals.map((uri, i) => studioFace(uri, i ? 'reverse' : 'obverse', {
+    engineEndpoint: 'swish-edge-remove-background', productionVerified: true, engineVersion: 'fixture-production', engineBuildHash: 'd'.repeat(64), cacheKey: 'e'.repeat(64), runId: 'fixture-run',
+    transparentUri: `https://example.test/studio/${i ? 'reverse' : 'obverse'}-transparent.png`,
+    quality: { method: 'pixelhoover', sourcePixelsOnly: true, checks: { sourceUnchanged: true, foregroundPresent: true, transparencyPresent: true, closeCrop: true } },
+  }));
   let stored = { id: 'coin', tenant_id: 'tenant', specialist_id: 'coins', media: originals, attributes: { _smart_studio_images: {} } };
   const pair = loadRapidTypescript('src/lib/coinStudioPair.ts', {
     '@/lib/itemPhotos': photos,
@@ -23,7 +27,7 @@ function harness({ failed = false } = {}) {
 test('web crops each face through the same saved-photo worker used by the APK', async () => {
   const h = harness(), result = await h.run();
   assert.equal(result.prepared, true); assert.equal(h.requests(), 2);
-  assert.deepEqual(result.photos, ['https://example.test/studio/obverse.png', 'https://example.test/studio/reverse.png']);
+  assert.deepEqual(result.photos, ['https://example.test/studio/obverse-transparent.png', 'https://example.test/studio/reverse-transparent.png']);
 });
 test('a failed second face leaves the draft on originals rather than claiming a paired success', async () => {
   const h = harness({ failed: true }), result = await h.run();
