@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { getSupabaseClientAsync, callEdgeFunction, EdgeFunctionError } from '@/lib/supabase';
+import { checkCoinReference } from '@/lib/coinSku';
 import { activateModuleScope } from '@/lib/moduleScope';
 import { checkNumisEdgeListingPhotos } from '@/lib/listingPhotoCompatibility';
 import { publicationBlock } from '@/lib/listingReadiness';
@@ -94,6 +95,11 @@ export function useListingEditorActions(draft: ReturnType<typeof useListingEdito
       const categoryIssue = coinListingCategoryIssue(draft.formRef.current, draft.item);
       if (categoryIssue) throw new Error(categoryIssue);
       const form = draft.dirtyRef.current ? await saveCurrent() : await readCleanSavedDraft(client, before);
+      if (nicheId === 'coins' && /^NP\d{3,}$/.test(String(form.sku || ''))) {
+        const stock = await client.from('items').select('sku,attributes').eq('tenant_id', tenantId).eq('id', draft.item.id).single();
+        if (stock.error || !stock.data || stock.data.sku !== form.sku || asRecord(stock.data.attributes).pack_code !== form.sku) throw new Error('The saved coin reference differs from the packet. Review Edit inventory before submitting.');
+        await checkCoinReference(client, tenantId, String(form.sku), String(draft.item.id));
+      }
       const savedCategoryIssue = coinListingCategoryIssue(form, draft.item);
       if (savedCategoryIssue) throw new Error(savedCategoryIssue);
       const revision = draft.revisionRef.current;

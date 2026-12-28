@@ -30,7 +30,7 @@ export default function ItemDetailWorkspace({ item, listing = null, onEditItem, 
     </aside><div className="min-w-0 space-y-4">
       <nav className="item-detail-tabs" aria-label="Item details">{TABS.map(value => <button key={value.id} type="button" aria-current={tab === value.id ? 'page' : undefined} className={tab === value.id ? 'is-selected' : ''} onClick={() => select(value.id)}>{value.label}</button>)}</nav>
       {!item && <p role="status" className="swish-card p-4 text-muted-foreground">No linked inventory item is available. Market research and Re-ID require the original item.</p>}
-      {tab === 'overview' && <ItemOverview item={item} listing={listing} />}
+      {tab === 'overview' && <ItemOverview item={item} listing={listing} onEditItem={onEditItem} />}
       {tab === 'market' && <ItemMarketValue item={item} listing={listing} result={intelligence.market} busy={busy} onRefresh={() => intelligence.value.mutate()} />}
       {tab === 'reid' && <ItemReidentifyReview item={item} candidate={intelligence.candidate} busy={busy} saving={intelligence.apply.isPending} onIdentify={() => intelligence.identify.mutate()} onApply={() => intelligence.apply.mutate()} onDismiss={intelligence.dismiss} />}
       {tab === 'photos' && <ItemPhotoGallery item={item} />}

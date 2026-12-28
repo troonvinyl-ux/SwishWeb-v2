@@ -1,6 +1,6 @@
 // Deterministic transactional test double. Production uses the browser's IndexedDB, not this adapter.
 export function rapidMemoryIdb() {
-  const data = { jobs: new Map(), photos: new Map() }, waiting = []; let running = false;
+  const data = { jobs: new Map(), photos: new Map(), counters: new Map() }, waiting = []; let running = false;
   const clone = value => value === undefined ? undefined : structuredClone(value);
   const pump = () => { if (running || !waiting.length) return; running = true; setTimeout(waiting.shift(), 0); };
   const database = {

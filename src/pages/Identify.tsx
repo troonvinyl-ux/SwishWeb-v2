@@ -22,8 +22,12 @@
  * REQ-INV-003 Status='scan_failed'/'scan_draft'/'review'/'active' keep states distinct
  */
 
+import { useCoinSku } from '@/hooks/useCoinSku';
+import { checkCoinReference } from '@/lib/coinSku';
+import CoinReferenceBadge from '@/components/features/CoinReferenceBadge';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useNicheAccess } from '@/hooks/useNicheAccess';
+import { useListingStudioSession } from '@/contexts/ListingStudioContext';
 import { useStudioHandoff } from '@/hooks/useStudioHandoff';
 import { useCoinPhotoPreparation } from '@/hooks/useCoinPhotoPreparation';
 import NicheAccessStatus from '@/components/features/NicheAccessStatus';
@@ -282,6 +286,10 @@ export default function Identify() {
   const { tenantId, isLoading: tenantLoading } = useCurrentTenantId();
   const { nicheIds: entitledNiches, isLoading: entitlementsLoading, error: entitlementsError, refetch: refetchEntitlements } = useNicheAccess();
   const coinAllowed = entitledNiches.includes('coins');
+  const [referenceSession, setReferenceSession] = useState(() => crypto.randomUUID());
+  const [handoffCode, setHandoffCode] = useState('');
+  const { session } = useListingStudioSession();
+  const reference = useCoinSku(user?.id, tenantId, referenceSession, coinAllowed && !entitlementsLoading && !entitlementsError, handoffCode || (session?.handedOff && session.niche === 'coins' ? session.packCode : undefined));
   const specialistIds = getSpecialistIdsForNiche(getActiveNicheId());
   const { data: inventoryResults } = useTable('items', {
     filter: { tenant_id: tenantId },
@@ -292,6 +300,7 @@ export default function Identify() {
   });
 
   useStudioHandoff('coins', session => {
+    setHandoffCode(session.packCode || '');
     const retained = new Map<CoinSide, CoinImage>();
     const known = new Set(['obverse', 'reverse', 'edge', 'detail', 'reference', 'extra']);
     session.photos.forEach((photo, index) => { const side = (known.has(photo.slotId) ? photo.slotId : `extra_${index + 1}`) as CoinSide; retained.set(side, { side, file: photo.file, preview: URL.createObjectURL(photo.file) }); });
@@ -321,9 +330,10 @@ export default function Identify() {
   }, []);
 
   const addImage = useCallback((side: CoinSide, file: File) => {
+    if (!reference.code) { toast.error('Wait for the coin reference before photographing.'); return; }
     const preview = URL.createObjectURL(file);
     setImages(p => { const n = new Map(p); n.set(side, { side, file, preview }); return n; });
-  }, []);
+  }, [reference.code]);
 
   const stopCamera = useCallback(() => setCameraSide(null), []);
 
@@ -707,6 +717,7 @@ export default function Identify() {
   // ──────────────────────────────────────────────────────────────────────────
   // CONFIRM — save to inventory (REQ-CON-001, REQ-CON-002, REQ-INV-001)
   // ──────────────────────────────────────────────────────────────────────────
+  const referenceTenant = tenantId;
   const handleConfirm = async () => {
     const candidates = result?.candidates ?? (result?.identification ? [result.identification as Candidate] : []);
     const candidate = candidates[selectedIdx];
@@ -815,6 +826,10 @@ export default function Identify() {
 
     // REQ-INV-002 — if user selected an existing coin to update, use upsert instead
     if (showUpdatePanel && updateTargetId) {
+      const previous = await sb.from('items').select('sku,attributes').eq('id', updateTargetId).eq('tenant_id', tenantId).single();
+      if (previous.error || !previous.data) { toast.error('Cannot read the existing coin reference.'); setStep('review'); return; }
+      const existing = asRecord(previous.data.attributes);
+      row.attributes = { ...attributes, ...(existing.pack_code ? { pack_code: existing.pack_code } : {}) };
       const { error } = await sb.from('items').update(row).eq('id', updateTargetId).eq('tenant_id', tenantId);
       if (error) {
         toast.error(error.message);
@@ -836,12 +851,16 @@ export default function Identify() {
       return;
     }
 
-    const { data: savedItem, error: saveError } = await sb.from('items').insert(row).select('id').single();
+    if (!reference.code || tenantId !== referenceTenant) { toast.error('Coin reference workspace changed. Reopen the scanner.'); setStep('review'); return; }
+    try { await checkCoinReference(sb, tenantId, reference.code); } catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Cannot verify coin reference.'); setStep('review'); return; }
+    row.sku = reference.code; row.attributes = { ...attributes, pack_code: reference.code };
+    const { data: savedItem, error: saveError } = await sb.from('items').insert(row).select('id,sku,attributes').single();
     if (saveError || !savedItem) {
       toast.error(saveError?.message || 'Coin could not be saved to SWISH inventory');
       setStep('review');
       return;
     }
+    if (savedItem.sku !== reference.code || asRecord(savedItem.attributes).pack_code !== reference.code) { toast.error('Coin was saved but its reference differs. Inspect inventory before retrying.'); setSavedInventoryId(String(savedItem.id)); setStep('confirmed'); return; }
     const savedUrls = await uploadImages(savedItem.id as string);
     const permanentMedia = Array.from(savedUrls.values());
     if (permanentMedia.length) {
@@ -878,6 +897,8 @@ export default function Identify() {
   const handleReset = () => {
     images.forEach(img => URL.revokeObjectURL(img.preview));
     setImages(new Map());
+    setHandoffCode('');
+    setReferenceSession(crypto.randomUUID());
     setMetadata({});
     setResult(null);
     setValuation(null);
@@ -1380,6 +1401,7 @@ export default function Identify() {
         </div>
       )}
 
+      <CoinReferenceBadge {...reference} />
       {/* Required images */}
       <div className="swish-card p-4 space-y-3">
         <div className="flex items-center gap-2">
@@ -1563,7 +1585,7 @@ export default function Identify() {
       <div className="flex items-center gap-3">
         <button
           onClick={handleSubmit}
-          disabled={!canSubmit}
+          disabled={!canSubmit || !reference.code}
           className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Zap className="w-4 h-4" />

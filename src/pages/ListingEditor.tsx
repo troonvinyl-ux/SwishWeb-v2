@@ -9,6 +9,8 @@ import { useCurrentTenantId } from '@/hooks/useCurrentTenantId';
 import { useListingEditorDraft } from '@/hooks/useListingEditorDraft';
 import { useListingEditorActions } from '@/hooks/useListingEditorActions';
 import { useListingCategorySuggestion } from '@/hooks/useListingCategorySuggestion';
+import { useCoinUngradedDefault } from '@/hooks/useCoinUngradedDefault';
+import CoinReferenceBadge from '@/components/features/CoinReferenceBadge';
 import { useCoinSpecificPrefill } from '@/hooks/useCoinSpecificPrefill';
 import ListingCoinIdentity from '@/components/features/ListingCoinIdentity';
 import { useListingPhotoUploads } from '@/hooks/useListingPhotoUploads';
@@ -70,6 +72,7 @@ export default function ListingEditor({ listingId, rapid }: ListingEditorProps =
   // New / Used for EBAY_GB Vinyl Records is available immediately; eBay's
   // shared backend still validates actual category policy at publication.
   useCoinSpecificPrefill(draft, metadata.data?.aspects, nicheId, actions.busy || category.busy || Boolean(categoryIssue || publicationBlock(draft.form)));
+  useCoinUngradedDefault(draft, conditionPolicy?.conditions, nicheId, actions.busy || category.busy || metadata.isFetching || Boolean(categoryIssue || publicationBlock(draft.form)));
   const conditionReady = Boolean(!categoryIssue && categoryId && conditionPolicy &&
     supportedEbayCondition(draft.form.condition_id, conditionPolicy.conditions, conditionPolicy.conditionRequired));
   const disabled = actions.busy || coinStudio.busy || upload.busy || category.busy || Boolean(publicationBlock(draft.form));
@@ -122,6 +125,7 @@ export default function ListingEditor({ listingId, rapid }: ListingEditorProps =
     <div hidden={section !== 'overview'}>
       <h1 className="flip-heading">{active ? 'Your live listing' : 'Ready to list'}</h1><p className="mb-4 text-muted-foreground">{draft.dirty ? 'Unsaved changes · Review your edits before publishing' : active ? 'Saved eBay identity · Refresh to verify the marketplace state' : 'Saved draft · Review the actual item, price and delivery'}</p>
       <div className="flip-overview-grid">
+        {nicheId === 'coins' && draft.form.sku && <CoinReferenceBadge code={String(draft.form.sku)} />}
         <ListingReadySummary form={draft.form} item={draft.item} photos={draft.photos} onOpen={open} />
         <div className="space-y-3"><ListingQuickPrice value={auction ? draft.form.start_price || draft.form.price : draft.form.price} auction={auction} disabled={disabled} onChange={value => draft.change(auction ? 'start_price' : 'price', value)} onOpen={() => open('pricing')} />
         {rapid && <RapidCoinPriceChoices item={draft.item} disabled={disabled} onApply={value => draft.change(auction ? 'start_price' : 'price', value)} />}

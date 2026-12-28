@@ -1,5 +1,9 @@
 import StorageLocationInput from '@/components/features/StorageLocationInput';
 import RecommendedPriceButton from '@/components/features/RecommendedPriceButton';
+import { useCoinSku } from '@/hooks/useCoinSku';
+import { checkCoinReference } from '@/lib/coinSku';
+import { getSupabaseClientAsync } from '@/lib/supabase';
+import CoinReferenceBadge from '@/components/features/CoinReferenceBadge';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useInsert } from '@/hooks/useSupabaseQuery';
@@ -35,6 +39,8 @@ export default function InventoryNew() {
   // active SWISH workspace.
   const insert = useInsert('items', tenantId);
   const activeNiche = getActiveNicheId();
+  const [referenceSession] = useState(() => crypto.randomUUID());
+  const reference = useCoinSku(user?.id, tenantId, referenceSession, activeNiche === 'coins');
   const [form, setForm] = useState<Record<string, unknown>>(DEFAULT_FORM);
 
   const setF = (key: string, val: unknown) => setForm(p => ({ ...p, [key]: val }));
@@ -53,6 +59,11 @@ export default function InventoryNew() {
       return Number.isFinite(value) && value >= 0 ? value : null;
     };
     const title = f('title').trim();
+    const coin = activeNiche === 'coins', sku = coin ? reference.code : f('sku').trim();
+    if (coin) {
+      if (!sku) return;
+      try { const client = await getSupabaseClientAsync(); if (!client) throw new Error('Workspace unavailable.'); await checkCoinReference(client, tenantId, sku); } catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Cannot verify reference.'); return; }
+    }
     const row: Record<string, unknown> = {
       tenant_id: tenantId,
       canonical_title: title,
@@ -63,9 +74,9 @@ export default function InventoryNew() {
       condition: f('condition'),
       attributes: {
         brand: f('brand'), model: f('model'), category: f('category'),
-        colour: f('colour'), size: f('size'), location: f('location'),
+        colour: f('colour'), size: f('size'), location: f('location'), ...(coin ? { pack_code: sku } : {}),
       },
-      sku: f('sku').trim() || null,
+      sku: sku || null,
       acquired_cost: numeric('cost_price'),
       valuation_mid: numeric('valuation'),
       expected_selling_price: numeric('sale_price'),
@@ -93,11 +104,12 @@ export default function InventoryNew() {
           <h1 className="page-title">New Inventory Item</h1>
           <p className="page-subtitle">Add a new item to your SWISH inventory</p>
         </div>
-        <button onClick={handleSave} disabled={insert.isPending || tenantLoading || !tenantId} className="btn-primary">
+        <button onClick={handleSave} disabled={insert.isPending || tenantLoading || !tenantId || (activeNiche === 'coins' && !reference.code)} className="btn-primary">
           <Save className="w-3.5 h-3.5" />{insert.isPending ? 'Creating…' : 'Create Item'}
         </button>
       </div>
 
+      {activeNiche === 'coins' && <CoinReferenceBadge {...reference} />}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Image placeholder */}
         <div className="swish-card p-4 flex flex-col items-center justify-center gap-2 aspect-square md:aspect-auto">
@@ -148,7 +160,7 @@ export default function InventoryNew() {
               </div>
               <div>
                 <label className="text-xs text-muted-foreground">SKU</label>
-                <input value={f('sku')} onChange={e => setF('sku', e.target.value)} className="input-field mt-0.5 font-mono text-xs" placeholder="Optional SKU" />
+                <input value={activeNiche === 'coins' ? reference.code : f('sku')} readOnly={activeNiche === 'coins'} onChange={e => setF('sku', e.target.value)} className="input-field mt-0.5 font-mono text-xs" placeholder="Optional SKU" />
               </div>
               <div>
                 <label className="text-xs text-muted-foreground">Location</label>

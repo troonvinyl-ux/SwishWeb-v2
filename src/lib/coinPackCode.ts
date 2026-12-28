@@ -1,3 +1,4 @@
+import { getSpecialistIdsForNiche } from '@/lib/niche';
 import { asRecord } from '@/lib/itemPhotos';
 
 /** Human-friendly private reference for writing on a coin envelope or pack. */
@@ -10,7 +11,8 @@ export function normaliseCoinPackCode(value: unknown): string {
  * can replace it with their own code in Edit item; only that override is saved.
  */
 export function coinPackCode(item: Record<string, unknown> | null | undefined): string {
-  if (!item || String(item.specialist_id ?? '') !== 'coins') return '';
+  if (!item || !getSpecialistIdsForNiche('coins').includes(String(item.specialist_id ?? ''))) return '';
+  if (typeof item.sku === 'string' && item.sku.trim()) return item.sku;
   const custom = normaliseCoinPackCode(asRecord(item.attributes).pack_code);
   if (custom) return custom;
   const compactId = String(item.id ?? '').replace(/[^a-f0-9]/gi, '').slice(0, 8).toUpperCase();

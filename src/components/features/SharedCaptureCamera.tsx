@@ -23,7 +23,7 @@ export default function SharedCaptureCamera({ label, detail, disabled, barcode =
   const dialogRef = useCameraDialog(expanded, close);
   useEffect(() => { if (autoStart && !disabled && !resolved && expanded) void camera.open(); return camera.stop; }, [autoStart, disabled, resolved, expanded, camera.open, camera.stop]);
   const scanner = useBarcodeScanner(camera.video, barcode && scanning && camera.ready && camera.active && !disabled && !taking, onBarcode);
-  useEffect(() => { if (resolved || disabled) setExpanded(false); }, [resolved, disabled]);
+  useEffect(() => { if (resolved || (disabled && !autoStart)) setExpanded(false); }, [resolved, disabled, autoStart]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const take = async () => {
     if (takeLock.current || disabled) return; takeLock.current = true; setTaking(true); setFileError('');

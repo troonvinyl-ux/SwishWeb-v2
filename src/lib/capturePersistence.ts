@@ -1,3 +1,4 @@
+import { checkCoinReference } from '@/lib/coinSku';
 import { checkRapidPackCode, isRapidPackCode } from '@/lib/rapidPackCode';
 import { assertCaptureScope, captureText, captureRecord } from '@/lib/captureRequest';
 import { parseNumistaNumber } from '@/lib/numistaCapture';
@@ -8,8 +9,8 @@ import type { CaptureScope, CapturePhoto } from '@/types/capture';
 const measured = (value: string | undefined): number | null => value?.trim() && Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null;
 export async function persistCaptureItem(scope: CaptureScope, result: Record<string, unknown>, specialistId: string, answers: Record<string, string>, mode: string, stableId?: string): Promise<string> {
   await assertCaptureScope(scope);
-  const packCode = stableId && specialistId === 'coins' ? answers.pack_code : undefined;
-  if (packCode && !isRapidPackCode(packCode)) throw new Error('Invalid four-digit packet reference.');
+  const packCode = scope.nicheId === 'coins' ? answers.pack_code : undefined;
+  if (packCode && stableId && !isRapidPackCode(packCode)) throw new Error('Invalid four-digit packet reference.');
   if (stableId) {
     const existing = await scope.client.from('items').select('id,attributes,specialist_id,sku').eq('id', stableId).eq('tenant_id', scope.tenantId).maybeSingle();
     if (existing.error) throw new Error('Cannot inspect the original rapid-capture inventory ID. No insert was sent.');
@@ -24,8 +25,13 @@ export async function persistCaptureItem(scope: CaptureScope, result: Record<str
     ...(stableId ? { _rapid_capture_id: stableId } : {}),
     _scan_provenance: { identification: 'AI suggestion — not physical confirmation', seller_fields: Object.keys(answers).filter(key => answers[key]?.trim()) },
     ...(coin && weight !== null ? { supplied_weight_g: weight } : {}), ...(coin && diameter !== null ? { supplied_diameter_mm: diameter } : {}) };
-  const attributes = coin ? prefillCoinListingFacts(captured, captureText(result.canonicalTitle ?? result.title)) : captured;
-  if (packCode && stableId) { await checkRapidPackCode(scope.client, scope.tenantId, packCode, stableId); await assertCaptureScope(scope); }
+  const attributes: Record<string, unknown> = coin ? prefillCoinListingFacts(captured, captureText(result.canonicalTitle ?? result.title)) : captured;
+  if (packCode) {
+    if (stableId) await checkRapidPackCode(scope.client, scope.tenantId, packCode, stableId);
+    else await checkCoinReference(scope.client, scope.tenantId, packCode);
+    await assertCaptureScope(scope);
+    attributes.pack_code = packCode;
+  }
   const saved = await scope.client.from('items').insert({ ...(stableId ? { id: stableId } : {}), tenant_id: scope.tenantId, specialist_id: specialistId, ...(packCode ? { sku: packCode } : {}),
     canonical_title: captureText(result.canonicalTitle ?? result.title), description: captureText(result.description), condition: answers.condition || '',
     condition_notes: answers.condition_notes || answers.flaws || answers.issues || '', status: 'review', attributes, media: [], warnings: ['Review AI suggestions against the actual item.'],

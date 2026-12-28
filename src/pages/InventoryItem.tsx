@@ -14,6 +14,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import ItemDetailWorkspace from '@/components/features/ItemDetailWorkspace';
 import { captureNumistaReference } from '@/lib/numistaCapture';
 import NumistaCaptureReview from '@/components/features/NumistaCaptureReview';
+import { checkCoinReference } from '@/lib/coinSku';
 import { normaliseCoinPackCode } from '@/lib/coinPackCode';
 
 export default function InventoryItem() {
@@ -60,7 +61,7 @@ export default function InventoryItem() {
       case 'colour': return textValue(attrs.colour, attrs.color, attrs.color_description, row.colour, row.color);
       case 'size': return textValue(attrs.size, attrs.labelled_size, attrs.labeled_size, attrs.frame_size, row.size);
       case 'location': return textValue(attrs.location, row.location, row.storage_location);
-      case 'pack_code': return isCoin ? textValue(attrs.pack_code) : '';
+      case 'pack_code': return isCoin ? textValue(row.sku, attrs.pack_code) : '';
       case 'garment_type': return textValue(attrs.garment_type, attrs.category);
       case 'era': return textValue(attrs.era, attrs.era_estimate);
       case 'composition': return textValue(row.material, attrs.composition, attrs.material);
@@ -105,7 +106,7 @@ export default function InventoryItem() {
       { key: 'stroke_type', label: 'Stroke Type' }, { key: 'year', label: 'Year' },
       { key: 'running_status', label: 'Running Status' }, { key: 'country', label: 'Country' },
     ] : [
-      ...(isCoin ? [{ key: 'pack_code', label: 'Coin pack code' }] : []), { key: 'denomination', label: 'Denomination' }, { key: 'ruler', label: 'Ruler' },
+      ...(isCoin ? [{ key: 'pack_code', label: 'Coin reference / eBay Custom Label' }] : []), { key: 'denomination', label: 'Denomination' }, { key: 'ruler', label: 'Ruler' },
       { key: 'period', label: 'Period' }, { key: 'mint', label: 'Mint' },
       { key: 'year', label: 'Year' }, { key: 'country', label: 'Country' },
       { key: 'material', label: 'Material' }, { key: 'diameter', label: 'Diameter' },
@@ -130,19 +131,28 @@ export default function InventoryItem() {
   };
   const cancelEdit = () => { setForm({}); setEditing(false); };
 
-  const save = () => {
+  const save = async () => {
     if (!id || !row) return;
-    const packCode = normaliseCoinPackCode(form.pack_code);
-    if (isCoin && packCode && !/^[A-Z0-9][A-Z0-9-]{1,11}$/.test(packCode)) { toast.error('Pack code must use 2–12 letters, numbers or hyphens.'); return; }
+    const changedPackCode = isCoin && (String(form.pack_code || '') !== fieldValue('pack_code') || (!row.sku && Boolean(form.pack_code)));
+    const packCode = changedPackCode ? normaliseCoinPackCode(form.pack_code) : fieldValue('pack_code');
+    if (changedPackCode && !/^[A-Z0-9][A-Z0-9-]{1,11}$/.test(packCode)) { toast.error('Pack code must use 2–12 letters, numbers or hyphens.'); return; }
     const updates: Record<string, unknown> = {};
     const nextAttrs: Record<string, unknown> = { ...attrs };
+    if (changedPackCode) {
+      try {
+        const client = await getSupabaseClientAsync();
+        if (!client || !tenantId) throw new Error('Workspace unavailable.');
+        await checkCoinReference(client, tenantId, packCode, id);
+        updates.sku = packCode; nextAttrs.pack_code = packCode;
+      } catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Could not verify reference.'); return; }
+    }
     if ('title' in form) updates.canonical_title = form.title;
     if ('description' in form) updates.description = form.description;
     if ('condition' in form) updates.condition = form.condition;
     const attributeKeys: Record<string, string> = {
       brand: 'brand', model: 'model',
       category: isClothing ? 'garment_type' : 'category',
-      colour: 'colour', size: 'size', location: 'location', ...(isCoin ? { pack_code: 'pack_code' } : {}),
+      colour: 'colour', size: 'size', location: 'location', ...(changedPackCode ? { pack_code: 'pack_code' } : {}),
       garment_type: 'garment_type', era: 'era', composition: 'composition',
       made_in: 'made_in', auth_risk: 'authenticity_risk_level',
       frame_size: 'frame_size', frame_material: 'frame_material', groupset: 'groupset',
@@ -404,7 +414,7 @@ export default function InventoryItem() {
                 <div key={key}>
                   <label className="text-xs text-muted-foreground">{label}</label>
                   {editing ? (
-                    key === 'location' ? <StorageLocationInput value={f(key)} onChange={value => setF(key,value)} className="input-field mt-0.5 text-xs py-1.5" /> : key === 'pack_code' ? <input value={f(key)} onChange={e => setF(key, e.target.value)} placeholder="e.g. C-024" maxLength={12} className="input-field mt-0.5 text-xs py-1.5 font-mono uppercase" /> : <input value={f(key)} onChange={e => setF(key, e.target.value)} className="input-field mt-0.5 text-xs py-1.5" />
+                    key === 'location' ? <StorageLocationInput value={f(key)} onChange={value => setF(key,value)} className="input-field mt-0.5 text-xs py-1.5" /> : key === 'pack_code' ? <input value={f(key)} onChange={e => setF(key, e.target.value)} placeholder="e.g. NP001" maxLength={12} className="input-field mt-0.5 text-xs py-1.5 font-mono uppercase" /> : <input value={f(key)} onChange={e => setF(key, e.target.value)} className="input-field mt-0.5 text-xs py-1.5" />
                   ) : (
                     <p className="text-sm mt-0.5">{fieldValue(key) || '—'}</p>
                   )}
