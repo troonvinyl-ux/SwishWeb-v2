@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadRapidTypescript } from './lib/load-rapid-typescript.mjs';
+import { numisEdgeFace } from './lib/numis-edge-fixtures.mjs';
+const { checkNumisEdgeListingPhotos, readNumisEdgeListingPhotoRejections, originalListingPhotoRecovery } = loadRapidTypescript('src/lib/listingPhotoCompatibility.ts');
+const originals = ['https://example.test/front.jpg', 'https://example.test/back.jpg'];
+const faces = originals.map((url, index) => numisEdgeFace(url, index ? 'reverse' : 'obverse'));
+const item = { id: 'coin', tenant_id: 'tenant', specialist_id: 'coins', media: originals, attributes: { _smart_studio_images: { front: faces[0], back: faces[1] } } };
+const selected = [faces[1].enhancedUri, faces[0].transparentUri];
+function client(allowed) {
+  const calls = [];
+  return { calls, rpc: async (name, body) => { calls.push({ name, body }); return allowed(body.p_uri); } };
+}
+test('legacy shared SQL rejects both verified NumisEdge variants and names selected photo positions before editor save', async () => {
+  const c = client(() => ({ data: false, error: null }));
+  assert.deepEqual(await readNumisEdgeListingPhotoRejections(c, item, 'tenant', 'coins', selected), selected);
+  await assert.rejects(() => checkNumisEdgeListingPhotos(c, item, 'tenant', 'coins', selected), /photo[s] 1, 2.*Use saved original photos.*No eBay submission/);
+  for (const call of c.calls) {
+    assert.equal(call.name, 'swish_listing_photo_allowed');
+    assert.deepEqual(call.body.p_media, originals);
+    assert.equal(call.body.p_attributes, item.attributes);
+    assert.equal(call.body.p_tenant_id, 'tenant');
+    assert.equal(call.body.p_niche_id, 'coins');
+  }
+});
+test('explicit recovery maps selected original faces in order, deduplicates, and never mutates the inventory metadata', async () => {
+  const before = JSON.stringify(item);
+  const recovered = originalListingPhotoRecovery(item, [...selected, originals[0]]);
+  assert.deepEqual(recovered, [originals[1], originals[0]]);
+  const c = client(() => assert.fail('No derivative RPC needed for originals'));
+  await checkNumisEdgeListingPhotos(c, item, 'tenant', 'coins', recovered);
+  assert.deepEqual(c.calls, []);
+  assert.equal(JSON.stringify(item), before);
+  assert.equal(originalListingPhotoRecovery(item, []), null);
+  assert.equal(originalListingPhotoRecovery(item, originals), null);
+});
+test('when the shared predicate supports prepared images no replacement is forced', async () => {
+  const c = client(() => ({ data: true, error: null }));
+  assert.deepEqual(await readNumisEdgeListingPhotoRejections(c, item, 'tenant', 'coins', selected), []);
+  await checkNumisEdgeListingPhotos(c, item, 'tenant', 'coins', selected);
+  assert.deepEqual(selected, [faces[1].enhancedUri, faces[0].transparentUri]);
+});
+test('unknown, mask-only and unverified or unrelated metadata cannot be promoted or recovered', () => {
+  const unknown = 'https://example.test/unrelated.png';
+  assert.equal(originalListingPhotoRecovery(item, [unknown, faces[0].maskUri]), null);
+  const forged = { ...item, attributes: { _smart_studio_images: { front: { ...faces[0], productionVerified: false } } } };
+  assert.equal(originalListingPhotoRecovery(forged, [faces[0].transparentUri]), null);
+  assert.equal(originalListingPhotoRecovery({ ...item, media: [originals[1]] }, [faces[0].transparentUri]), null);
+});
+test('wrong workspace or missing guard fails closed; the original save/publish guards remain in place', async () => {
+  const c = client(() => ({ data: null, error: { message: 'unavailable' } }));
+  await assert.rejects(() => checkNumisEdgeListingPhotos(c, item, 'other', 'coins', selected), /different workspace/);
+  assert.equal(c.calls.length, 0);
+  await assert.rejects(() => checkNumisEdgeListingPhotos(c, item, 'tenant', 'coins', selected), /could not verify.*No eBay submission/);
+  const save = readFileSync('src/lib/listingEditorSave.ts', 'utf8'), actions = readFileSync('src/hooks/useListingEditorActions.ts', 'utf8');
+  assert.ok(save.indexOf('await checkNumisEdgeListingPhotos') < save.indexOf("client.rpc('swish_save_listing_editor'"));
+  assert.ok(actions.indexOf('await checkNumisEdgeListingPhotos') < actions.indexOf("route: 'publish'"));
+  const page = readFileSync('src/pages/ListingEditor.tsx', 'utf8');
+  assert.match(page, /actions.canPublish && !selectedRejected/);
+  assert.match(page, /draft.setPhotos\(originalRecovery\); open\('photos'\)/);
+});
+
+test('actual shared editor save aborts before the atomic mutation when the SQL predicate rejects a NumisEdge selection', async () => {
+  const c = client(() => ({ data: false, error: null }));
+  const { saveSharedListingEditor } = loadRapidTypescript('src/lib/listingEditorSave.ts', {
+    '@/constants/music': loadRapidTypescript('src/constants/music.ts'),
+    '@/lib/moduleScope': { activateModuleScope: async () => {} },
+    '@/lib/listingSubmission': { listingNicheId: () => 'coins' },
+  });
+  await assert.rejects(() => saveSharedListingEditor({ client: c, userId: 'user', tenantId: 'tenant', item, form: { id: 'draft', item_id: 'coin', tenant_id: 'tenant', title: 'Coin', price: 10, status: 'draft' }, photos: selected, uploads: [] }), /shared listing validator does not yet accept/);
+  assert.deepEqual(c.calls.map(call => call.name), ['swish_listing_photo_allowed', 'swish_listing_photo_allowed']);
+});

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { getSupabaseClientAsync, callEdgeFunction, EdgeFunctionError } from '@/lib/supabase';
 import { activateModuleScope } from '@/lib/moduleScope';
+import { checkNumisEdgeListingPhotos } from '@/lib/listingPhotoCompatibility';
 import { publicationBlock } from '@/lib/listingReadiness';
 import { checkSharedListingStatus, recoverSharedPendingPublication, endSharedEbayListing } from '@/lib/listingStatusRecovery';
 import { readAcceptedPublication, retainAcceptedPublication, clearAcceptedPublication } from '@/lib/acceptedPublication';
@@ -59,6 +60,7 @@ export function useListingEditorActions(draft: ReturnType<typeof useListingEdito
     if (String(listing.item_id) !== String(draft.item.id) || String(stock.data.tenant_id) !== tenantId || !listing.updated_at || !draft.formRef.current.updated_at || !stock.data.updated_at || !draft.item.updated_at || String(listing.updated_at) !== String(draft.formRef.current.updated_at) || String(stock.data.updated_at) !== String(draft.item.updated_at)) throw new Error('This saved draft changed since it was opened. Refresh it and check the current category and condition before submitting.');
     const saved = hydrateListingEditor(listing, stock.data), keys = ['title', 'description', 'price', 'category_id', 'condition', 'condition_id', 'condition_description', 'quantity', 'sku'];
     if (keys.some(key => String(saved[key] ?? '') !== String(draft.formRef.current[key] ?? ''))) throw new Error('Saved category, condition or listing text differs from the open editor. Refresh the existing draft before submitting.');
+    await checkNumisEdgeListingPhotos(client, stock.data, tenantId, listingNicheId(stock.data), draft.photos);
     return saved;
   };
   const save = async () => {

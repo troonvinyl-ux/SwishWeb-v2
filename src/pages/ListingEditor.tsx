@@ -14,6 +14,8 @@ import ListingCoinIdentity from '@/components/features/ListingCoinIdentity';
 import { useListingPhotoUploads } from '@/hooks/useListingPhotoUploads';
 import { useListingCoinPhotoPreparation } from '@/hooks/useListingCoinPhotoPreparation';
 import { syncMusicConditionText } from '@/lib/musicConditionText';
+import { useListingPhotoCompatibility } from '@/hooks/useListingPhotoCompatibility';
+import { originalListingPhotoRecovery } from '@/lib/listingPhotoCompatibility';
 import { publicationBlock } from '@/lib/listingReadiness';
 import { listingNicheId } from '@/lib/listingSubmission';
 import { coinListingCategoryIssue } from '@/lib/listingCoinCategory';
@@ -53,6 +55,9 @@ export default function ListingEditor({ listingId, rapid }: ListingEditorProps =
   const coinStudio = useListingCoinPhotoPreparation(draft, user?.id, tenant.tenantId);
   const nicheId = draft.item ? listingNicheId(draft.item) : getActiveNicheId();
   const upload = useListingPhotoUploads(String(draft.form.item_id || ''), urls => draft.setPhotos(current => [...current, ...urls]), { coins: nicheId === 'coins', userId: user?.id, tenantId: tenant.tenantId, onPrepared: item => draft.adoptItem(item) });
+  const photoCompatibility = useListingPhotoCompatibility(draft.item, tenant.tenantId, nicheId);
+  const rejectedPhotos = photoCompatibility.data || [];
+  const selectedRejected = draft.photos.some(url => rejectedPhotos.includes(url));
   const specialistId = String(draft.item?.specialist_id || '');
   const categoryId = String(draft.form.category_id || '').trim();
   const categoryIssue = coinListingCategoryIssue(draft.form, draft.item);
@@ -70,6 +75,7 @@ export default function ListingEditor({ listingId, rapid }: ListingEditorProps =
   const disabled = actions.busy || coinStudio.busy || upload.busy || category.busy || Boolean(publicationBlock(draft.form));
   if (tenant.isLoading || draft.loading) return <div role="status" className="swish-card p-6 text-muted-foreground">Loading the shared SWISH listing…</div>;
   if (tenant.error || draft.error) return <section role="alert" className="swish-card space-y-4 p-5"><h1 className="text-xl font-semibold">Listing unavailable</h1><p>{tenant.error?.message || draft.error?.message}</p><Link to="/listings" className="btn-secondary">Back to listings</Link></section>;
+  const originalRecovery = originalListingPhotoRecovery(draft.item, draft.photos);
   const selectedSpecifics = draft.form.item_specifics && typeof draft.form.item_specifics === 'object' ? draft.form.item_specifics as Record<string, unknown> : {};
   const specificsReady = !categoryIssue && Boolean(metadata.data) && !metadata.data?.aspectError && (metadata.data?.aspects || []).every(aspect => !aspect.required || (typeof selectedSpecifics[aspect.name] === 'string' && String(selectedSpecifics[aspect.name]).trim() && (!aspect.selectionOnly || aspect.values.includes(String(selectedSpecifics[aspect.name])))));
   const price = itemPricing(draft.item, draft.form);
@@ -93,12 +99,13 @@ export default function ListingEditor({ listingId, rapid }: ListingEditorProps =
     { key: 'research', label: 'Research & valuation', hint: 'More information', Icon: BarChart3 },
   ];
   const row = (entry: typeof rows[number]) => <button key={entry.key} type="button" className="flip-row" onClick={() => open(entry.key)}><entry.Icon size={22}/><span><strong>{entry.label}</strong><small>{entry.hint}</small></span><ChevronRight size={20}/></button>;
-  const canSubmit = actions.canPublish && !coinStudio.busy && !upload.busy && !category.busy && conditionReady && specificsReady && draft.photos.length > 0 && Boolean(String(draft.form.title || '').trim()) && hasPrice;
-  const missing = categoryIssue || (!conditionReady || !specificsReady ? 'Check the category, condition and required item details.' : !draft.photos.length ? 'Add a listing photo.' : !String(draft.form.title || '').trim() ? 'Add a title.' : !hasPrice ? 'Set your selling price.' : '');
+  const canSubmit = actions.canPublish && !selectedRejected && !coinStudio.busy && !upload.busy && !category.busy && conditionReady && specificsReady && draft.photos.length > 0 && Boolean(String(draft.form.title || '').trim()) && hasPrice;
+  const missing = categoryIssue || (selectedRejected ? 'Use saved original photos: the shared validator does not accept the selected NumisEdge photographs yet.' : !conditionReady || !specificsReady ? 'Check the category, condition and required item details.' : !draft.photos.length ? 'Add a listing photo.' : !String(draft.form.title || '').trim() ? 'Add a title.' : !hasPrice ? 'Set your selling price.' : '');
   return <div className="flip-listing w-full min-w-0 max-w-4xl mx-auto space-y-4">
     <header className="flip-header"><Link to={rapid ? '/rapid/coins' : `/listings/${id}`} className="btn-ghost" aria-label="Back to saved listing"><ArrowLeft size={22}/></Link><span className="flip-brand">SWISH<span>Flip</span></span><button type="button" className="btn-ghost" onClick={() => void actions.checkStatus()} disabled={actions.busy || !draft.form.id} aria-label="Refresh status"><RefreshCw size={20}/></button></header>
     <PublicationStatus reason={actions.reason} externalId={actions.publicationExternalId} refreshing={actions.checking} onRefresh={() => void actions.checkStatus()} />
     <ListingPublishFeedback message={actions.error} help={actions.help} onResolve={resolveHelp} />
+    {originalRecovery && !publicationBlock(draft.form) && !draft.form.publish_claim_id && <section className="swish-card space-y-2 p-4"><p className="text-sm text-muted-foreground">{selectedRejected ? 'The shared listing validator does not yet accept one or more selected NumisEdge photos. Use their originals to continue.' : 'If SWISH rejects a NumisEdge photo, you can use its saved original instead.'} Both versions stay in your inventory; no listing is sent by this action.</p><button type="button" className="btn-secondary min-h-11" disabled={disabled} onClick={() => { draft.setPhotos(originalRecovery); open('photos'); }}>Use saved original photos</button></section>}
     {Boolean(draft.form.publish_claim_id) && !draft.form.external_listing_id &&
       <section key={id} className="swish-card space-y-3 p-4">
         <h2 className="font-semibold">Check the original submission</h2><p className="text-base leading-7 text-muted-foreground">If this coin is not on eBay, use Refresh status or eBay sync first. An item number is needed only when eBay actually created a listing; SWISH must verify the original claim before retrying.</p>
@@ -118,9 +125,9 @@ export default function ListingEditor({ listingId, rapid }: ListingEditorProps =
         <ListingReadySummary form={draft.form} item={draft.item} photos={draft.photos} onOpen={open} />
         <div className="space-y-3"><ListingQuickPrice value={auction ? draft.form.start_price || draft.form.price : draft.form.price} auction={auction} disabled={disabled} onChange={value => draft.change(auction ? 'start_price' : 'price', value)} onOpen={() => open('pricing')} />
         {rapid && <RapidCoinPriceChoices item={draft.item} disabled={disabled} onApply={value => draft.change(auction ? 'start_price' : 'price', value)} />}
-        {missing && <button type="button" className="flip-advice" onClick={() => open(!conditionReady || !specificsReady ? 'specifics' : !draft.photos.length ? 'photos' : !String(draft.form.title || '').trim() ? 'description' : 'pricing')}><Sparkles size={20}/><span>{missing}</span><ChevronRight size={18}/></button>}
+        {missing && <button type="button" className="flip-advice" onClick={() => open(selectedRejected ? 'photos' : !conditionReady || !specificsReady ? 'specifics' : !draft.photos.length ? 'photos' : !String(draft.form.title || '').trim() ? 'description' : 'pricing')}><Sparkles size={20}/><span>{missing}</span><ChevronRight size={18}/></button>}
         {draft.form.id && draft.form.marketplace_id === 'ebay' && <section className="space-y-2 rounded-xl border border-border p-3"><h2 className="font-semibold">SWISH listing status · {active ? 'Live' : String(draft.form.status || 'Draft').replace(/_/g, ' ')}</h2><p className="text-sm text-muted-foreground">Marketplace status and stock are reconciled by the shared service, not changed locally.</p><button type="button" className="btn-secondary min-h-11" disabled={actions.busy} onClick={() => void actions.checkStatus()}>Refresh saved status</button></section>}
-        <div className="space-y-1">{row({ key: 'photos', label: 'Coin & listing photos', hint: `${draft.photos.length} selected · ${nicheId === 'coins' ? 'NumisEdge transparent PNGs' : 'Review listing photos'}`, Icon: Image })}{rows.map(row)}<Link className="flip-row" to={`/inventory/${draft.form.item_id}`}><ListChecks size={22}/><span><strong>Advanced details</strong><small>Inventory, cost and specialist information</small></span><ChevronRight size={20}/></Link></div>
+        <div className="space-y-1">{row({ key: 'photos', label: 'Coin & listing photos', hint: `${draft.photos.length} selected · ${nicheId === 'coins' ? 'Originals & NumisEdge' : 'Review listing photos'}`, Icon: Image })}{rows.map(row)}<Link className="flip-row" to={`/inventory/${draft.form.item_id}`}><ListChecks size={22}/><span><strong>Advanced details</strong><small>Inventory, cost and specialist information</small></span><ChevronRight size={20}/></Link></div>
         {!rapid && !publicationBlock(draft.form) && <button type="button" className="flip-primary" disabled={!canSubmit} onClick={() => setConfirming(true)}>{actions.publishing ? 'Publishing…' : 'List on eBay'}</button>}
         {!canSubmit && !active && <p className="text-sm text-muted-foreground">{actions.reason || missing || 'Wait for the listing checks to finish, or save your draft.'}</p>}
         <ListingPublishConfirmation open={confirming && canSubmit} onOpenChange={setConfirming} onConfirm={() => { setConfirming(false); void actions.publish(); }} />
@@ -135,7 +142,7 @@ export default function ListingEditor({ listingId, rapid }: ListingEditorProps =
       <button type="button" className="flip-row" onClick={() => open('photos')}><Image size={20}/><span><strong>Photos for buyers</strong><small>{draft.photos.length} selected · Manage photos</small></span><ChevronRight size={20}/></button>
       <button type="button" className="flip-row" onClick={() => open('preview')}><FileText size={20}/><span><strong>Preview listing</strong><small>See your buyer-facing text</small></span><ChevronRight size={20}/></button><div className="flex gap-2">{draft.photos.slice(0,3).map(url => <img key={url} src={url} alt="Selected buyer photo" className="h-24 w-24 rounded-lg border border-border object-cover object-center"/>)}</div>
     </div>
-    <div hidden={section !== 'photos'}>    <ListingEditorPhotos draft={draft} upload={upload} disabled={disabled} coinStudio={coinStudio} /></div>
+    <div hidden={section !== 'photos'}>    <ListingEditorPhotos draft={draft} upload={upload} disabled={disabled} coinStudio={coinStudio} rejectedPhotos={rejectedPhotos} /></div>
     <div hidden={section !== 'specifics'} className="space-y-3">
     {!specificsReady && <p role="status" className="flip-advice">Check the required item specifics. {metadata.data?.aspectError || ''}</p>}
     {nicheId === 'coins' && <ListingCoinIdentity item={draft.item} title={String(draft.form.title || '')} form={draft.form} disabled={disabled} onChange={draft.change} />}

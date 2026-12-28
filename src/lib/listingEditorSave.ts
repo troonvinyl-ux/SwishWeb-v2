@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { activateModuleScope } from '@/lib/moduleScope';
 import { listingNicheId } from '@/lib/listingSubmission';
 import { availableItemPhotos, asRecord } from '@/lib/itemPhotos';
+import { checkNumisEdgeListingPhotos } from '@/lib/listingPhotoCompatibility';
 import { permanentListingPhoto, publicationBlock } from '@/lib/listingReadiness';
 import { listingSpecifics, type ConfirmedMusicDetails, type ListingEditorSaveResult } from '@/lib/listingEditorData';
 import { retainListingEditorMetadata } from '@/lib/listingEditorMetadata';
@@ -36,7 +37,9 @@ export async function saveSharedListingEditor({ client, userId, tenantId, form, 
   if ([shipping, floor, ceiling].some(value => !Number.isFinite(value) || value < 0)) throw new Error('Enter valid non-negative shipping and price limits.');
   const allowed = new Set([...availableItemPhotos(item), ...uploads]);
   if (photos.length > 12 || photos.some(url => !permanentListingPhoto(url) || !allowed.has(url))) throw new Error('Use up to 12 saved item photos. Uploaded photos will be attached to this same item.');
-  await activateModuleScope(client, userId, tenantId, listingNicheId(item));
+  const nicheId = listingNicheId(item);
+  await activateModuleScope(client, userId, tenantId, nicheId);
+  await checkNumisEdgeListingPhotos(client, item, tenantId, nicheId, photos);
   const attrs = asRecord(item.attributes);
   const music = confirmedMusic || {};
   if (Object.keys(music).length && item.specialist_id !== 'vinyl_records') throw new Error('Music corrections require the original Tunes Flip stock item.');
