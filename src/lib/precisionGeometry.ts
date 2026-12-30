@@ -43,6 +43,6 @@ export function renderOutline(source:Raster,outline:unknown){
  }
  if(!foreground||l<=0||t<=0||r>=w-1||b>=h-1)throw new Error('Outline needs a full visible coin with background margin');
  const size=Math.max(r-l+1,b-t+1)+16;if(size>2048)throw new Error('Outline output exceeds the safe canvas limit; use a smaller original photograph');const dx=Math.floor((size-(r-l+1))/2),dy=Math.floor((size-(b-t+1))/2),out=new Uint8ClampedArray(size*size*4);
- for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){let s=y*w+x;if(mask[s])out.set(data.subarray(s*4,s*4+4),((y-t+dy)*size+x-l+dx)*4);}
+ for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){const s=y*w+x;if(mask[s])out.set(data.subarray(s*4,s*4+4),((y-t+dy)*size+x-l+dx)*4);}
  return {points,mask,cutout:{width:size,height:size,data:out},bounds:[l,t,r,b],foreground};
 }
