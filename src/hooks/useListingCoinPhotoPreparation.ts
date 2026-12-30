@@ -23,7 +23,8 @@ export function useListingCoinPhotoPreparation(draft: ReturnType<typeof useListi
       if (result.prepared) {
         if (!result.item) throw new Error('Prepared photograph readback is missing. Reload this same draft to inspect the saved images.');
         draft.adoptItem(result.item);
-        setMessage('NumisEdge PNGs are ready to inspect. Choose Use this image on the transparent or white version, then save your selection. Originals remain available.');
+        draft.setPhotos(selected => selected.map(url => { const index = faces.findIndex(original => original === url || photos.find(photo => photo.original === original)?.presentation === url || photos.find(photo => photo.original === original)?.whitePresentation === url); return index >= 0 ? result.photos[index] : url; }));
+        setMessage('NumisEdge PNGs selected for review. Inspect the rim, choose the transparent or white version you prefer, then save your photo choice.');
         toast.success('NumisEdge processed both faces; originals remain available.');
         await draft.refresh();
       } else { const detail = result.warnings.join(' '); setMessage(detail); toast.warning(detail || 'Original photographs retained.'); }
@@ -33,4 +34,3 @@ export function useListingCoinPhotoPreparation(draft: ReturnType<typeof useListi
   };
   return { busy, message, prepare };
 }
-
