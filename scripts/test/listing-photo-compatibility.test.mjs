@@ -68,6 +68,29 @@ test('actual shared editor save aborts before the atomic mutation when the SQL p
     '@/lib/moduleScope': { activateModuleScope: async () => {} },
     '@/lib/listingSubmission': { listingNicheId: () => 'coins' },
   });
-  await assert.rejects(() => saveSharedListingEditor({ client: c, userId: 'user', tenantId: 'tenant', item, form: { id: 'draft', item_id: 'coin', tenant_id: 'tenant', title: 'Coin', price: 10, status: 'draft' }, photos: selected, uploads: [] }), /shared listing validator does not yet accept/);
+  await assert.rejects(() => saveSharedListingEditor({ client: c, userId: 'user', tenantId: 'tenant', item, form: { id: 'draft', item_id: 'coin', tenant_id: 'tenant', title: 'Coin', price: 10, status: 'draft' }, photos: selected, uploads: [] }), /shared listing validator could not verify/);
   assert.deepEqual(c.calls.map(call => call.name), ['swish_listing_photo_allowed', 'swish_listing_photo_allowed']);
+});
+
+
+test('review PNGs remain selectable, selected exact variants persist, and private evidence stays out', async () => {
+  const { availableItemPhotos } = loadRapidTypescript('src/lib/itemPhotos.ts');
+  const envelope = 'https://example.test/packet.jpg';
+  const review = { ...faces[0], status:'review', approved:false, warnings:['Inspect rim'] };
+  const stock = { ...item, media:[...originals,envelope], attributes:{ ...item.attributes, _rapid_photo_roles:[{role:'evidence',original:envelope}], _smart_studio_images:{front:review,back:faces[1]} } };
+  assert.ok(availableItemPhotos(stock).includes(review.transparentUri));
+  assert.ok(availableItemPhotos(stock).includes(review.enhancedUri));
+  assert.ok(!availableItemPhotos(stock).includes(envelope));
+  assert.ok(!availableItemPhotos(stock).includes(review.maskUri));
+  await checkNumisEdgeListingPhotos(client(()=>({data:true,error:null})), stock,'tenant','coins',selected);
+  const savedItem={...stock,attributes:{...stock.attributes,ebay_listing_media:selected}};
+  const effects=[],states=[];
+  const module=loadRapidTypescript('src/hooks/useListingEditorDraft.ts',{
+    react:{useState:value=>[value,next=>states.push(next)],useRef:value=>({current:value}),useEffect:effect=>effects.push(effect)},
+    '@/hooks/useSupabaseQuery':{useTableRow:table=>({data:table==='items'?savedItem:{id:'draft',item_id:'coin',tenant_id:'tenant'}})},
+    '@/lib/listingEditorData':{hydrateListingEditor:row=>row},
+  });
+  module.useListingEditorDraft('draft','tenant');effects.forEach(effect=>effect());
+  assert.deepEqual(states.find(Array.isArray),selected);
+  assert.deepEqual(savedItem.media,[...originals,envelope]);
 });

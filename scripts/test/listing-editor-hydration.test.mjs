@@ -11,7 +11,7 @@ function harness() {
     useRef(initial) { const position = index++; if (!(position in slots)) slots[position] = { current: initial }; return slots[position]; },
     useEffect(effect, deps) { const position = index++, prior = slots[position]; if (!prior || deps.some((value, i) => value !== prior[i])) effects.push(effect); slots[position] = deps; },
   };
-  const stubs = { react, '@/hooks/useSupabaseQuery': { useTableRow: table => ({ data: rows[table], isLoading: false, error: null, refetch: async () => ({ data: rows[table] }) }) }, '@/lib/itemPhotos': { asRecord: record, availableItemPhotos: item => item.media, itemPhotos: item => item.media.map(original => ({ original, presentation: original })) } };
+  const stubs = { react, '@/hooks/useSupabaseQuery': { useTableRow: table => ({ data: rows[table], isLoading: false, error: null, refetch: async () => ({ data: rows[table] }) }) }, '@/lib/itemPhotos': { asRecord: record, availableItemPhotos: item => item.media, listingItemPhotos: item => item.media.map(original => ({ original, presentation: original })) } };
   const cache = new Map();
   function load(path) { if (cache.has(path)) return cache.get(path); const module = { exports: {} }, code = ts.transpileModule(readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText; new Function('require', 'module', 'exports', code)(name => stubs[name] || load(`src/${name.slice(2)}.ts`), module, module.exports); cache.set(path, module.exports); return module.exports; }
   const { useListingEditorDraft } = load('src/hooks/useListingEditorDraft.ts');
@@ -57,3 +57,4 @@ test('verified studio item readback updates allowed photo metadata without disca
   const next = view.render(); assert.equal(next.form.title, 'My unsaved seller title'); assert.equal(next.dirty, true); assert.equal(next.item.updated_at, 'studio-version');
   assert.throws(() => next.adoptItem({ ...item, tenant_id: 'another' }), /different stock item/);
 });
+

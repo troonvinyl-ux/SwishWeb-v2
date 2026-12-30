@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { asRecord, itemPhotos } from '@/lib/itemPhotos';
+import { asRecord, listingItemPhotos } from '@/lib/itemPhotos';
 import { permanentListingPhoto } from '@/lib/listingReadiness';
 
 /** Only verified, item-linked NumisEdge presentations can be recovered to an original. */
@@ -7,7 +7,7 @@ function numisEdgeOriginals(item: Record<string, unknown> | null): Map<string, s
   const media = new Set(Array.isArray(item?.media) ? item.media : []);
   const result = new Map<string, string>();
   if (!media.size || !Object.keys(asRecord(asRecord(item?.attributes)._smart_studio_images)).length) return result;
-  for (const photo of itemPhotos(item)) {
+  for (const photo of listingItemPhotos(item)) {
     if (!photo.engineVersion || !media.has(photo.original) || !permanentListingPhoto(photo.original)) continue;
     result.set(photo.presentation, photo.original);
     for(const alternative of photo.alternatives??[])result.set(alternative,photo.original);
@@ -44,5 +44,6 @@ export async function readNumisEdgeListingPhotoRejections(client: SupabaseClient
 export async function checkNumisEdgeListingPhotos(client: SupabaseClient, item: Record<string, unknown>, tenantId: string, nicheId: string, selected: string[]): Promise<void> {
   const rejectedUrls = new Set(await readNumisEdgeListingPhotoRejections(client, item, tenantId, nicheId, selected));
   const rejected = selected.flatMap((url, index) => rejectedUrls.has(url) ? [index + 1] : []);
-  if (rejected.length) throw new Error(`SWISH's shared listing validator does not yet accept selected NumisEdge photo${rejected.length === 1 ? '' : 's'} ${rejected.join(', ')}. Choose Use saved original photos to continue with the same draft. Your NumisEdge images are retained. No eBay submission was sent.`);
+  if (rejected.length) throw new Error(`SWISH's shared listing validator could not verify selected NumisEdge photo${rejected.length === 1 ? '' : 's'} ${rejected.join(', ')}. Retry validation after updating the shared backend, or choose Use saved original photos to continue with the same draft. Your NumisEdge images are retained. No eBay submission was sent.`);
 }
+

@@ -54,6 +54,12 @@ export function itemPhotos(item: Record<string, unknown> | null | undefined): It
 export function preferredItemPhoto(item: Record<string, unknown> | null | undefined): string | null {
   return itemPhotos(item)[0]?.presentation ?? null;
 }
-export function availableItemPhotos(item: Record<string, unknown> | null | undefined): string[] {
-  return [...new Set(itemPhotos(item).flatMap(photo => photo.prepared ? [photo.presentation, ...(photo.whitePresentation ? [photo.whitePresentation] : []), photo.original,...(photo.alternatives??[])] : [photo.original]))];
+export function listingItemPhotos(item: Record<string, unknown> | null | undefined): ItemPhoto[] {
+  const raw = asRecord(item?.attributes)._rapid_photo_roles;
+  const evidence = Array.isArray(raw) ? raw.map(asRecord).filter(role=>role.role==='evidence').map(role=>role.original) : [];
+  return itemPhotos(item).filter(photo=>!evidence.includes(photo.original));
 }
+export function availableItemPhotos(item: Record<string, unknown> | null | undefined): string[] {
+  return [...new Set(listingItemPhotos(item).flatMap(photo => photo.prepared ? [photo.presentation, ...(photo.whitePresentation ? [photo.whitePresentation] : []), photo.original,...(photo.alternatives??[])] : [photo.original]))];
+}
+

@@ -22,7 +22,14 @@ test('ready original-pixel results retain transparent and white variants with ru
   const result = validate(response());
   assert.equal(result.engineEndpoint, 'swish-edge-remove-background'); assert.equal(result.productionVerified, true); assert.equal(contract.usableNumisEdge(result), true);
 });
-test('review, stale builds, altered source, unverified alpha and unrelated storage never replace originals', () => {
-  for (const patch of [{ status: 'review' }, { engineVersion: 'stale' }, { engineBuildHash: 'd'.repeat(64) }, { sourceHash: 'd'.repeat(64) }, { processingInputHash: 'd'.repeat(64) }, { transparentUri: 'https://other.test/transparent.png' }, { originalPath: 'someone/else.png' }, { quality: { method: 'backgrounderase', sourcePixelsOnly: false } }]) assert.throws(() => validate(response(patch)), /Original retained/);
+test('technically verified review result is available for explicit seller selection', () => {
+  const result = validate(response({status:'review',approved:false,warnings:['Inspect rim']}));
+  assert.equal(contract.usableNumisEdge(result),true);
+  assert.equal(result.approved,false);
+  assert.deepEqual(result.warnings,['Inspect rim']);
+});
+test('stale builds, altered source, unverified alpha and unrelated storage never replace originals', () => {
+  for (const patch of [{ status: 'fallback' }, { engineVersion: 'stale' }, { engineBuildHash: 'd'.repeat(64) }, { sourceHash: 'd'.repeat(64) }, { processingInputHash: 'd'.repeat(64) }, { transparentUri: 'https://other.test/transparent.png' }, { originalPath: 'someone/else.png' }, { quality: { method: 'backgrounderase', sourcePixelsOnly: false } }]) assert.throws(() => validate(response(patch)), /Original retained/);
   const changed = response(); changed.variants.transparentPng = `${changed.transparentUri}?token=wrong`; assert.throws(() => validate(changed), /Original retained/);
 });
+

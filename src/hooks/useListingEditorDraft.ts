@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type SetStateAction } from 'react';
 import { useTableRow } from '@/hooks/useSupabaseQuery';
-import { asRecord, availableItemPhotos, itemPhotos } from '@/lib/itemPhotos';
+import { asRecord, availableItemPhotos, listingItemPhotos } from '@/lib/itemPhotos';
 import { hydrateListingEditor } from '@/lib/listingEditorData';
 export function useListingEditorDraft(id: string | undefined, tenantId: string | null) {
   const listing = useTableRow('listings', id, '*', tenantId);
@@ -25,7 +25,7 @@ export function useListingEditorDraft(id: string | undefined, tenantId: string |
       if (item.updated_at === snapshot.item.updated_at && (item.condition !== snapshot.item.condition || JSON.stringify(item.attributes) !== JSON.stringify(snapshot.item.attributes))) return;
     }
     const attrs = asRecord(item.attributes), allowed = new Set(availableItemPhotos(item));
-    const originals = new Set(itemPhotos(item).map(photo => photo.original));
+    const originals = new Set(listingItemPhotos(item).map(photo => photo.original));
     const retained = Object.values(asRecord(attrs._smart_studio_images)).map(asRecord);
     const saved = Array.isArray(attrs.ebay_listing_media) ? [...new Set(attrs.ebay_listing_media.flatMap(value => {
       if (typeof value !== 'string') return [];
@@ -36,7 +36,7 @@ export function useListingEditorDraft(id: string | undefined, tenantId: string |
       return previous && typeof previous.originalUri === 'string' && originals.has(previous.originalUri) ? [previous.originalUri] : [];
     }))] : [];
     // Clean refetches adopt prepared photos and explicit empty selections; dirty edits stay protected.
-    const nextPhotos = Array.isArray(attrs.ebay_listing_media) ? saved : itemPhotos(item).map(photo => photo.presentation);
+    const nextPhotos = Array.isArray(attrs.ebay_listing_media) ? saved : listingItemPhotos(item).map(photo => photo.engineVersion ? photo.original : photo.presentation);
     formRef.current = hydrateListingEditor(listing.data, item); itemRef.current = item; photosRef.current = nextPhotos;
     setForm(formRef.current); setPhotosState(nextPhotos); updateRevision();
   }, [listing.data, item, tenantId]);
@@ -56,3 +56,4 @@ export function useListingEditorDraft(id: string | undefined, tenantId: string |
   const revision = revisionRef.current;
   return { form, formRef, item: itemRef.current?.id === listing.data?.item_id && itemRef.current?.tenant_id === tenantId ? itemRef.current : item, photos, setPhotos, dirty, dirtyRef, editRef, change, commit, adoptItem, refresh, revision, revisionRef, loading: listing.isLoading || stock.isLoading || Boolean(listing.data && item && form.id !== listing.data.id), error: listing.error || stock.error };
 }
+

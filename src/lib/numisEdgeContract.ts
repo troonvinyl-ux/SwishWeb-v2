@@ -18,7 +18,7 @@ function artifact(value: unknown, backend: string, scope: NumisEdgeScope, key: s
 }
 export function validateNumisEdgeResult(value: unknown, backend: string, scope: NumisEdgeScope, production: NumisEdgeProduction, sourceHash: string, originalPath: string): Record<string, unknown> {
   const row = edgeRecord(value), quality = edgeRecord(row.quality), checks = edgeRecord(quality.checks), variants = edgeRecord(row.variants);
-  const valid = row.status === 'ready' && quality.method === 'pixelhoover' && quality.sourcePixelsOnly === true && row.sourceHash === sourceHash && row.originalPath === originalPath
+  const valid = ['ready','review'].includes(String(row.status)) && quality.method === 'pixelhoover' && quality.sourcePixelsOnly === true && row.sourceHash === sourceHash && row.originalPath === originalPath
     && row.engineVersion === production.versionId && row.engineBuildHash === production.buildHash && edgeHex(row.cacheKey) && edgeHex(row.processingInputHash) && typeof row.runId === 'string' && Boolean(row.runId)
     && ['archived-original', 'bounded-copy'].includes(String(row.inputMode)) && (row.inputMode !== 'archived-original' || row.processingInputHash === sourceHash)
     && ['sourceUnchanged', 'foregroundPresent', 'transparencyPresent', 'closeCrop'].every(key => checks[key] === true);
@@ -28,7 +28,7 @@ export function validateNumisEdgeResult(value: unknown, backend: string, scope: 
 /** Read persisted verified metadata without pinning a frontend algorithm/version. */
 export function usableNumisEdge(value: unknown): boolean {
   const row = edgeRecord(value), quality = edgeRecord(row.quality), checks = edgeRecord(quality.checks);
-  if (!(row.engineEndpoint === NUMIS_EDGE_FUNCTION && row.productionVerified === true && row.status === 'ready' && quality.method === 'pixelhoover' && quality.sourcePixelsOnly === true
+  if (!(row.restored !== true && row.engineEndpoint === NUMIS_EDGE_FUNCTION && row.productionVerified === true && ['ready','review'].includes(String(row.status)) && quality.method === 'pixelhoover' && quality.sourcePixelsOnly === true
     && typeof row.engineVersion === 'string' && row.engineVersion && edgeHex(row.engineBuildHash) && edgeHex(row.sourceHash) && edgeHex(row.cacheKey)
     && typeof row.runId === 'string' && row.runId && typeof row.transparentUri === 'string' && typeof row.enhancedUri === 'string'
     && ['sourceUnchanged', 'foregroundPresent', 'transparencyPresent', 'closeCrop'].every(key => checks[key] === true))) return false;
@@ -45,3 +45,4 @@ export function usableManualPrecision(value:unknown):boolean{
  if(!(r.status==='ready'&&r.approved===true&&r.manualVerified===true&&r.engineEndpoint===NUMIS_EDGE_FUNCTION&&q.method==='manual-outline'&&q.sourcePixelsOnly===true&&q.presentationVersion==='precision-presentation-v1'&&edgeHex(r.cacheKey)&&edgeHex(r.sourceHash)&&typeof r.correctionId==='string'&&typeof r.originalUri==='string'&&typeof r.transparentUri==='string'&&typeof r.enhancedUri==='string'&&v.transparentPng===r.transparentUri&&v.whitePng===r.enhancedUri&&['sourceUnchanged','foregroundPresent','transparencyPresent','closeCrop'].every(k=>c[k]===true)))return false;
  try{const a=new URL(r.transparentUri),b=new URL(r.enhancedUri),o=new URL(r.originalUri);const root=a.pathname.slice(0,-'transparent.png'.length);return a.protocol==='https:'&&a.origin===b.origin&&a.origin===o.origin&&!a.search&&!a.hash&&!b.search&&!b.hash&&!a.username&&!b.username&&!a.password&&!b.password&&/^\/storage\/v1\/object\/public\/item-images\/[^/]+\/studio\/[^/]+\/coins\/precision\/[a-f0-9]{64}\/$/.test(root)&&root.endsWith('/'+r.cacheKey+'/')&&a.pathname===root+'transparent.png'&&b.pathname===root+'presentation.png';}catch{return false;}
 }
+
