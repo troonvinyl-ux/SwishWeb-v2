@@ -8,6 +8,7 @@ function harness() {
   const draft = { form, formRef: { current: form }, item: { specialist_id: 'coins', attributes: {} }, revisionRef: { current: 'initial' }, change: (key, value) => { form[key] = value; draft.revisionRef.current += ':' + key; } };
   const hook = loadRapidTypescript('src/hooks/useListingCategorySuggestion.ts', {
     react: { useState: initial => [initial, () => {}], useRef: value => ({ current: value }) },
+    '@/hooks/useListingCategoryBrowser': { useListingCategoryBrowser: () => ({ selecting: false }) },
     '@/hooks/useCoinCategoryAutoselect': { useCoinCategoryAutoselect() {} }, sonner: { toast: { success: value => notices.push(value), error: value => notices.push(value) } },
     '@/lib/supabase': { getSupabaseClientAsync: async () => ({}) }, '@/lib/niche': { getActiveNicheId: () => 'coins' },
     '@/lib/listingSubmission': { listingNicheId: () => 'coins' }, '@/lib/itemPhotos': { asRecord: rapidRecord },

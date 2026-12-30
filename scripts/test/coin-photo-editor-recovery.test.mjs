@@ -10,6 +10,7 @@ function harness(fallback = false) {
     react: { useState: initial => [initial, value => states.push(value)], useRef: value => ({ current: value }), useEffect: () => {} },
     sonner: { toast: { info: value => notices.push(value), warning: value => notices.push(value), error: value => notices.push(value), success: value => notices.push(value) } },
     '@/lib/itemPhotos': { asRecord: rapidRecord, itemPhotos: () => originals.map(original => ({ original, presentation: original })) },
+    '@/lib/niche': { getSpecialistIdsForNiche: () => ['coins', 'islamic_silver'] },
     '@/lib/itemStudio': { prepareSavedCoinPhotos: async () => { saves++; return { prepared: !fallback, item: fallback ? undefined : { id: 'coin', tenant_id: 'tenant', specialist_id: 'coins', attributes: { prepared: true } }, photos: fallback ? originals : prepared, warnings: fallback ? ['Deploy the shared worker. Originals retained.'] : [] }; } },
   }).useListingCoinPhotoPreparation(draft, 'seller', 'tenant');
   return { hook, draft, selected: () => selected, saves: () => saves, refreshes: () => refreshes, notices, states, select: value => { selected = value; } };
