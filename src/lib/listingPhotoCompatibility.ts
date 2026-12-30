@@ -10,6 +10,7 @@ function numisEdgeOriginals(item: Record<string, unknown> | null): Map<string, s
   for (const photo of itemPhotos(item)) {
     if (!photo.engineVersion || !media.has(photo.original) || !permanentListingPhoto(photo.original)) continue;
     result.set(photo.presentation, photo.original);
+    for(const alternative of photo.alternatives??[])result.set(alternative,photo.original);
     if (photo.whitePresentation) result.set(photo.whitePresentation, photo.original);
   }
   return result;

@@ -1,5 +1,5 @@
-import { usableNumisEdge } from '@/lib/numisEdgeContract';
-export interface ItemPhoto { original: string; presentation: string; prepared: boolean; whitePresentation?: string; engineVersion?: string; engineBuildHash?: string; }
+import { usableManualPrecision, usableNumisEdge } from '@/lib/numisEdgeContract';
+export interface ItemPhoto { original: string; presentation: string; prepared: boolean; whitePresentation?: string; engineVersion?: string; engineBuildHash?: string; manual?: boolean; alternatives?: string[]; }
 export const STUDIO_VERSION = 'backgrounderase-3.0.0';
 /** The current shared worker crops the provider cutout to its real bounds, then fills this square. */
 export const COIN_CANVAS_VERSION = 'coin-white-centered-v2-fill-canvas';
@@ -43,9 +43,11 @@ export function itemPhotos(item: Record<string, unknown> | null | undefined): It
     .filter(url => !derivatives.has(url) && !/\/(?:studio|references)\//i.test(url.split('?')[0]));
   const coins = /^(coins(?:_uk|_world|_currency)?|numismatic|islamic_silver|banknotes|gold|silver|jewellery_precious_metals|ancient_artefacts)$/.test(String(item.specialist_id || ''));
   return originals.map(original => {
-    const candidates = studios.filter(value => value.originalUri === original && (coins ? usableNumisEdge(value) : usableStudio(value)));
-    const studio = candidates.find(usableNumisEdge) ?? candidates.find(value => (value.presentationVersion ?? asRecord(value.quality).presentationVersion) === COIN_CANVAS_VERSION) ?? candidates[0];
-    if (studio && usableNumisEdge(studio)) return { original, presentation: String(studio.transparentUri), whitePresentation: String(studio.enhancedUri), prepared: true, engineVersion: String(studio.engineVersion), engineBuildHash: String(studio.engineBuildHash) };
+    const candidates = studios.filter(value => value.originalUri === original && (coins ? (usableNumisEdge(value)||usableManualPrecision(value)) : usableStudio(value)));
+    const studio = candidates.find(v=>usableManualPrecision(v)&&v.manualPreferred!==false) ?? candidates.find(usableNumisEdge) ?? candidates.find(value => (value.presentationVersion ?? asRecord(value.quality).presentationVersion) === COIN_CANVAS_VERSION) ?? candidates[0];
+    const alternatives=[...new Set(candidates.filter(v=>usableNumisEdge(v)||usableManualPrecision(v)).flatMap(v=>[String(v.transparentUri),String(v.enhancedUri)]))];
+    if(studio&&usableManualPrecision(studio))return {original,presentation:String(studio.transparentUri),whitePresentation:String(studio.enhancedUri),prepared:true,manual:true,engineVersion:'human-corrected',alternatives};
+    if (studio && usableNumisEdge(studio)) return { original, presentation: String(studio.transparentUri), whitePresentation: String(studio.enhancedUri), prepared: true, engineVersion: String(studio.engineVersion), engineBuildHash: String(studio.engineBuildHash),alternatives };
     return { original, presentation: studio ? String(studio.enhancedUri) : original, prepared: !!studio };
   });
 }
@@ -53,5 +55,5 @@ export function preferredItemPhoto(item: Record<string, unknown> | null | undefi
   return itemPhotos(item)[0]?.presentation ?? null;
 }
 export function availableItemPhotos(item: Record<string, unknown> | null | undefined): string[] {
-  return [...new Set(itemPhotos(item).flatMap(photo => photo.prepared ? [photo.presentation, ...(photo.whitePresentation ? [photo.whitePresentation] : []), photo.original] : [photo.original]))];
+  return [...new Set(itemPhotos(item).flatMap(photo => photo.prepared ? [photo.presentation, ...(photo.whitePresentation ? [photo.whitePresentation] : []), photo.original,...(photo.alternatives??[])] : [photo.original]))];
 }

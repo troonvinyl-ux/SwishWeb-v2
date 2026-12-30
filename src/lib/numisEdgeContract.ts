@@ -38,3 +38,10 @@ export function usableNumisEdge(value: unknown): boolean {
     return transparent.protocol === 'https:' && white.origin === transparent.origin && !transparent.username && !transparent.password && !white.username && !white.password && !transparent.search && !transparent.hash && !white.search && !white.hash && /\.png$/.test(transparent.pathname) && /\.png$/.test(white.pathname);
   } catch { return false; }
 }
+
+/** Human-confirmed evidence is distinct from production detector output. The backend revalidates proof on listing. */
+export function usableManualPrecision(value:unknown):boolean{
+ const r=edgeRecord(value),q=edgeRecord(r.quality),c=edgeRecord(q.checks),v=edgeRecord(r.variants);
+ if(!(r.status==='ready'&&r.approved===true&&r.manualVerified===true&&r.engineEndpoint===NUMIS_EDGE_FUNCTION&&q.method==='manual-outline'&&q.sourcePixelsOnly===true&&q.presentationVersion==='precision-presentation-v1'&&edgeHex(r.cacheKey)&&edgeHex(r.sourceHash)&&typeof r.correctionId==='string'&&typeof r.originalUri==='string'&&typeof r.transparentUri==='string'&&typeof r.enhancedUri==='string'&&v.transparentPng===r.transparentUri&&v.whitePng===r.enhancedUri&&['sourceUnchanged','foregroundPresent','transparencyPresent','closeCrop'].every(k=>c[k]===true)))return false;
+ try{const a=new URL(r.transparentUri),b=new URL(r.enhancedUri),o=new URL(r.originalUri);const root=a.pathname.slice(0,-'transparent.png'.length);return a.protocol==='https:'&&a.origin===b.origin&&a.origin===o.origin&&!a.search&&!a.hash&&!b.search&&!b.hash&&!a.username&&!b.username&&!a.password&&!b.password&&/^\/storage\/v1\/object\/public\/item-images\/[^/]+\/studio\/[^/]+\/coins\/precision\/[a-f0-9]{64}\/$/.test(root)&&root.endsWith('/'+r.cacheKey+'/')&&a.pathname===root+'transparent.png'&&b.pathname===root+'presentation.png';}catch{return false;}
+}

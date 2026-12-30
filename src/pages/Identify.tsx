@@ -1,3 +1,4 @@
+import type {Correction} from '@/components/features/PrecisionTools';
 import CoinPrecisionTools from '@/components/features/CoinPrecisionTools';
 /**
  * SWISH Coin Flipper — Production Identification Workflow
@@ -67,6 +68,7 @@ interface CoinImage {
   preview: string;
   storedUrl?: string;
   uploadFailed?: boolean;
+  manualCorrection?:Correction;
 }
 
 interface Candidate {
@@ -221,7 +223,7 @@ function ImageSlot({
         <input ref={ref} type="file" accept="image/*" className="hidden" onChange={e => handleFiles(e.target.files)} />
         {image ? (
           <>
-            <img src={image.preview} alt={label} className="w-full h-full object-cover" />
+            <img src={image.manualCorrection?.transparentUrl??image.preview} alt={label} className="w-full h-full object-cover" />
             {image.uploadFailed && (
               <div className="absolute bottom-0 left-0 right-0 bg-destructive/80 text-white text-xs text-center py-1">
                 Upload failed — using local preview
@@ -776,6 +778,14 @@ export default function Identify() {
       return;
     }
     const tenantId = membership.tenant_id as string;
+    const attachSelected=async(itemId:string,urls:Map<CoinSide,string>)=>{
+      const automatic:string[]=[];
+      for(const [side,uri] of urls){const correction=images.get(side)?.manualCorrection;if(!correction){automatic.push(uri);continue;}
+       try{const r=await sb.functions.invoke('swish-edge-remove-background',{body:{route:'precision_attach',tenantId,nicheId:'coins',itemId,originalUri:uri,correctionId:correction.correctionId,confirm:true},signal:AbortSignal.timeout(90000)});if(r.error||!r.data?.metadata?.transparentUri)throw new Error(r.error?.message??'Corrected image not linked');}
+       catch{toast.warning('Coin saved, but a corrected image could not be linked. Open listing photos and choose the saved correction again.');}
+      }
+      return automatic;
+    };
     const media = Array.from(images.values()).map(i => i.storedUrl).filter((url): url is string => !!url && /^https:\/\//i.test(url));
     const reviewedIdentification = identificationItemPatch({}, candidate, new Date().toISOString());
     const attributes = {
@@ -827,10 +837,11 @@ export default function Identify() {
 
     // REQ-INV-002 — if user selected an existing coin to update, use upsert instead
     if (showUpdatePanel && updateTargetId) {
-      const previous = await sb.from('items').select('sku,attributes').eq('id', updateTargetId).eq('tenant_id', tenantId).single();
+      const previous = await sb.from('items').select('sku,attributes,media').eq('id', updateTargetId).eq('tenant_id', tenantId).single();
       if (previous.error || !previous.data) { toast.error('Cannot read the existing coin reference.'); setStep('review'); return; }
       const existing = asRecord(previous.data.attributes);
-      row.attributes = { ...attributes, ...(existing.pack_code ? { pack_code: existing.pack_code } : {}) };
+      row.media=previous.data.media;
+      row.attributes = { ...existing,...attributes, ...(existing.pack_code ? { pack_code: existing.pack_code } : {}) };
       const { error } = await sb.from('items').update(row).eq('id', updateTargetId).eq('tenant_id', tenantId);
       if (error) {
         toast.error(error.message);
@@ -838,7 +849,7 @@ export default function Identify() {
         return;
       }
       const savedUrls = await uploadImages(updateTargetId);
-      const permanentMedia = Array.from(savedUrls.values());
+      const permanentMedia = Array.from(new Set([...savedUrls.values(),...(Array.isArray(previous.data.media)?previous.data.media:[])]));
       if (permanentMedia.length) {
         const { error: mediaError } = await sb.from('items').update({ media: permanentMedia }).eq('id', updateTargetId).eq('tenant_id', tenantId);
         if (mediaError) toast.warning(`Coin updated, but image links could not be saved: ${mediaError.message}`);
@@ -848,7 +859,7 @@ export default function Identify() {
       toast.success('Inventory record updated');
       setSavedInventoryId(updateTargetId);
       setStep('confirmed');
-      prepareCoinPhotos(user.id, tenantId, updateTargetId, permanentMedia);
+      prepareCoinPhotos(user.id, tenantId, updateTargetId, await attachSelected(updateTargetId,savedUrls));
       return;
     }
 
@@ -873,7 +884,7 @@ export default function Identify() {
     setSavedInventoryId(savedItem.id as string);
     toast.success('Coin saved to SWISH inventory');
     setStep('confirmed');
-    prepareCoinPhotos(user.id, tenantId, String(savedItem.id), permanentMedia);
+    prepareCoinPhotos(user.id, tenantId, String(savedItem.id), await attachSelected(String(savedItem.id),savedUrls));
   };
 
   const handleCreateCoinDraft = async () => {
@@ -938,7 +949,7 @@ export default function Identify() {
           {(['obverse', 'reverse'] as CoinSide[]).map(side => (
             images.get(side) && (
               <div key={side} className="relative aspect-square rounded-xl overflow-hidden ring-1 ring-border">
-                <img src={images.get(side)!.preview} alt={side} className="w-full h-full object-cover" />
+                <img src={images.get(side)!.manualCorrection?.transparentUrl??images.get(side)!.preview} alt={side} className="w-full h-full object-cover" />
                 <div className="absolute inset-x-0 bottom-0 bg-black/50 text-center text-white text-xs py-1 capitalize">
                   {side}
                 </div>
@@ -1425,7 +1436,7 @@ export default function Identify() {
         )}
       </div>
 
-      {user?.id&&tenantId&&<CoinPrecisionTools key={user.id+':'+tenantId+':'+(obverse?.preview??'')+':'+(reverse?.preview??'')} userId={user.id} tenantId={tenantId} faces={[...(obverse?[{label:'Obverse',file:obverse.file}]:[]),...(reverse?[{label:'Reverse',file:reverse.file}]:[])]} onMeasure={mm=>setMeta('diameter',mm)}/>}
+      {user?.id&&tenantId&&<CoinPrecisionTools key={user.id+':'+tenantId+':'+(obverse?.preview??'')+':'+(reverse?.preview??'')} userId={user.id} tenantId={tenantId} faces={[...(obverse?[{label:'Obverse',file:obverse.file}]:[]),...(reverse?[{label:'Reverse',file:reverse.file}]:[])]} onUse={(face,result)=>setImages(prev=>{const next=new Map(prev);for(const [side,image] of prev)if(image.file===face.file)next.set(side,{...image,manualCorrection:result});return next;})} onMeasure={mm=>setMeta('diameter',mm)}/>}
       {/* Optional additional images */}
       <div className="swish-card overflow-hidden">
         <button

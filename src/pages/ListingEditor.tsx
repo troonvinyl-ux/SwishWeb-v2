@@ -146,7 +146,7 @@ export default function ListingEditor({ listingId, rapid }: ListingEditorProps =
       <button type="button" className="flip-row" onClick={() => open('photos')}><Image size={20}/><span><strong>Photos for buyers</strong><small>{draft.photos.length} selected · Manage photos</small></span><ChevronRight size={20}/></button>
       <button type="button" className="flip-row" onClick={() => open('preview')}><FileText size={20}/><span><strong>Preview listing</strong><small>See your buyer-facing text</small></span><ChevronRight size={20}/></button><div className="flex gap-2">{draft.photos.slice(0,3).map(url => <img key={url} src={url} alt="Selected buyer photo" className="h-24 w-24 rounded-lg border border-border object-cover object-center"/>)}</div>
     </div>
-    <div hidden={section !== 'photos'}>    <ListingEditorPhotos draft={draft} upload={upload} disabled={disabled} coinStudio={coinStudio} rejectedPhotos={rejectedPhotos} /></div>
+    <div hidden={section !== 'photos'}>    <ListingEditorPhotos userId={user?.id} tenantId={tenant.tenantId} nicheId={nicheId} draft={draft} upload={upload} disabled={disabled} coinStudio={coinStudio} rejectedPhotos={rejectedPhotos} /></div>
     <div hidden={section !== 'specifics'} className="space-y-3">
     {!specificsReady && <p role="status" className="flip-advice">Check the required item specifics. {metadata.data?.aspectError || ''}</p>}
     {nicheId === 'coins' && <ListingCoinIdentity item={draft.item} title={String(draft.form.title || '')} form={draft.form} disabled={disabled} onChange={draft.change} />}
