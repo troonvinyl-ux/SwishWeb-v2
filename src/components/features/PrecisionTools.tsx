@@ -12,7 +12,7 @@ const path=(p:Point[])=>p.map(v=>v.x*1000+','+v.y*1000).join(' ');
 export default function PrecisionTools({prepare,save,faces=[],onMeasure,onUse,consent}:Props){
  const [tab,setTab]=useState<'measure'|'outline'|null>(null),[width,setWidth]=useState(0),[span,setSpan]=useState(80),[reference,setReference]=useState(0);
  const [preview,setPreview]=useState<Preview>(),[trace,setTrace]=useState<TraceState>(emptyTrace),[face,setFace]=useState<Face>(),[fit,setFit]=useState<ReturnType<typeof fitPrecisionEllipse>>(),[consented,setConsented]=useState(false),[zoom,setZoom]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState<Correction>();
- const ruler=useRef<HTMLDivElement>(null),active=useRef(false),drawing=useRef<TraceState>(emptyTrace),operation=useRef(false);
+ const ruler=useRef<HTMLDivElement>(null),active=useRef(false),drawing=useRef<TraceState>(emptyTrace()),operation=useRef(false);
  useEffect(()=>{if(tab!=='measure'||!ruler.current)return;const el=ruler.current,observer=new ResizeObserver(()=>{setWidth(el.clientWidth);setReference(0);setSpan(Math.min(80,el.clientWidth-20));});observer.observe(el);return()=>observer.disconnect();},[tab]);
  const measure=reference>0?Math.round(span/reference*200)/10:0;
  const points=fit?.points??trace.points;
