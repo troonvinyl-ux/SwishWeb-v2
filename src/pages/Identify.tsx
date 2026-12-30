@@ -856,10 +856,11 @@ export default function Identify() {
       } else {
         toast.warning('Coin updated, but microscope images could not be uploaded. Check item-images storage permissions.');
       }
+      const automaticOriginals=await attachSelected(updateTargetId,savedUrls);
       toast.success('Inventory record updated');
       setSavedInventoryId(updateTargetId);
       setStep('confirmed');
-      prepareCoinPhotos(user.id, tenantId, updateTargetId, await attachSelected(updateTargetId,savedUrls));
+      prepareCoinPhotos(user.id, tenantId, updateTargetId, automaticOriginals);
       return;
     }
 
@@ -881,10 +882,11 @@ export default function Identify() {
     } else {
       toast.warning('Coin saved, but microscope images could not be uploaded. Check item-images storage permissions.');
     }
+    const automaticOriginals=await attachSelected(String(savedItem.id),savedUrls);
     setSavedInventoryId(savedItem.id as string);
     toast.success('Coin saved to SWISH inventory');
     setStep('confirmed');
-    prepareCoinPhotos(user.id, tenantId, String(savedItem.id), await attachSelected(String(savedItem.id),savedUrls));
+    prepareCoinPhotos(user.id, tenantId, String(savedItem.id), automaticOriginals);
   };
 
   const handleCreateCoinDraft = async () => {
