@@ -1,3 +1,4 @@
+import CoinPrecisionTools from '@/components/features/CoinPrecisionTools';
 /**
  * SWISH Coin Flipper — Production Identification Workflow
  *
@@ -1424,6 +1425,7 @@ export default function Identify() {
         )}
       </div>
 
+      {user?.id&&tenantId&&<CoinPrecisionTools key={user.id+':'+tenantId+':'+(obverse?.preview??'')+':'+(reverse?.preview??'')} userId={user.id} tenantId={tenantId} faces={[...(obverse?[{label:'Obverse',file:obverse.file}]:[]),...(reverse?[{label:'Reverse',file:reverse.file}]:[])]} onMeasure={mm=>setMeta('diameter',mm)}/>}
       {/* Optional additional images */}
       <div className="swish-card overflow-hidden">
         <button
