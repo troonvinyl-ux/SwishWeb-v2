@@ -42,7 +42,7 @@ export function useListingCategoryBrowser(input: BrowserInput) {
     onSuccess: result => { if (current.current !== result.scope || !isCurrent()) return; setOpened(false); input.onSelect(result.category); },
     onError: (cause: Error) => toast.error(cause.message),
   });
-  const context = coinCategoryContext(input.title, input.attributes), kind = numismaticKind(input.attributes, input.specialistId);
+  const context = coinCategoryContext(input.title, input.attributes), kind = numismaticKind(input.attributes, input.specialistId, input.title);
   const rows = (query.data || []).filter(row => coinNavigationPriority(row, context, kind, !trail.length) !== null);
   return {
     opened, trail, parent, rows, empty: query.data?.length === 0, loading: query.isFetching, selecting: mutation.isPending,
@@ -53,3 +53,4 @@ export function useListingCategoryBrowser(input: BrowserInput) {
     select: (row: TaxonomyRow) => { if (!input.disabled && !mutation.isPending) mutation.mutate(row); },
   };
 }
+

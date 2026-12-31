@@ -23,5 +23,8 @@ export async function readCategoryChildren(input: ChildrenInput): Promise<Taxono
 }
 /** Carry navigation ancestry from the service, not from coin titles or guessed category IDs. */
 export function categoryTreeRow(row: TaxonomyRow, trail: string[]): TaxonomyRow {
-  return { ...row, categoryPath: row.categoryPath || [...trail, row.name].join(' > ') };
+  const browsed = [...trail, row.name].join(' > ');
+  const hasFullPath = row.categoryPath.includes(' > ') && (!trail.length || row.categoryPath.toLowerCase().startsWith(trail[0].toLowerCase() + ' > '));
+  return { ...row, categoryPath: hasFullPath ? row.categoryPath : browsed };
 }
+

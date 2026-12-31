@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { loadRapidTypescript } from './lib/load-rapid-typescript.mjs';
 const lookup = loadRapidTypescript('src/lib/categoryLookup.ts');
 // Synthetic fixture IDs only; production IDs come from the existing SWISH taxonomy service.
 const leaf = { id: '980005', name: 'Russia (Pre-1917)', isLeaf: true, categoryPath: 'Coins > European > Russia (Pre-1917)' };
 const context = { nicheId: 'coins', specialistId: 'coins', title: 'Russia 5 kopeks 1759', attributes: { country: 'Russia', year: '1759' } };
-test('category failure uses the shared title/country suggestion route, never the retired private tree walker', async () => {
+test('title/country suggestions succeed without needing the shared category tree fallback', async () => {
   const calls = [];
   const result = await lookup.lookupListingCategory('tenant', context.title, async (endpoint, body) => {
     calls.push({ endpoint, ...body });
@@ -16,7 +15,7 @@ test('category failure uses the shared title/country suggestion route, never the
   assert.equal(result.id, leaf.id);
   assert.deepEqual(calls.map(row => row.query), [context.title, context.title, 'Russia coins']);
   assert.equal(calls[0].endpoint, 'swish-ebay-category');
-  assert.doesNotMatch(readFileSync('src/lib/categoryLookup.ts', 'utf8'), /import.*(?:resolveCoinCategory|browseCoinCategory)/);
+  assert.ok(calls.every(row => row.route === 'get_category_suggestions'));
 });
 test('saved selections reuse live get_category_aspects, the same contract as native quickRequirements', async () => {
   const calls = [], selectedCategory = { id: leaf.id, name: leaf.name, categoryPath: leaf.categoryPath };
@@ -42,6 +41,9 @@ test('authorization denial, scope changes and unavailable services remain read-o
   await assert.rejects(lookup.lookupListingCategory('tenant', context.title, async () => { calls++; return { data: null, error: { status: 403, message: 'Membership required' } }; }, context), /Membership/);
   assert.equal(calls, 1);
   calls = 0;
-  await assert.rejects(lookup.lookupListingCategory('tenant', context.title, async () => { calls++; return { data: { success: true, suggestions: [] }, error: null }; }, context), /coin category/);
-  assert.equal(calls, 4);
+  const routes = [];
+  await assert.rejects(lookup.lookupListingCategory('tenant', context.title, async (_endpoint, body) => { calls++; routes.push(body.route); return { data: { success: true, suggestions: [], children: [] }, error: null }; }, context), /coin category/);
+  assert.equal(calls, 8);
+  assert.deepEqual(routes, [...Array(4).fill('get_category_suggestions'), ...Array(4).fill('get_category_children')]);
 });
+

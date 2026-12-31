@@ -38,6 +38,14 @@ export function coinCategoryMismatch(row: Record<string, unknown>, context: Coin
   const branch = `${text(row.categoryPath)} > ${text(row.name)}`;
   const lot = text(row.id) === '3410' || /\b(?:bulk|lots?|collections?|bundles?|sets?|job lots?)\b/i.test(branch);
   if (lot !== context.lot) return context.lot ? 'This listing explicitly describes a coin lot; select a matching lot category.' : 'Collections/Bulk Lots is for multiple coins sold together, not this single coin.';
+  const exonumia = /\b(?:tokens?|jettons?|jetons?|medals?|medallions?|exonumia)\b/i.test(branch);
+  if (exonumia) {
+    const categoryCountry = countryIn(branch);
+    if (!context.lot && context.country && categoryCountry && categoryCountry !== context.country) return 'The recorded issuing country does not match this category.';
+    const century = /\b(1[789]|20)(?:th|st) century\b/i.exec(branch);
+    if (century && context.year != null && Math.ceil(context.year / 100) !== Number(century[1])) return 'The recorded date does not match this category’s century.';
+    return null;
+  }
   const ancient = /\b(?:ancient|roman|hellenistic|byzantine|celtic)\b/i.test(branch) || /\bgreek\b/i.test(branch) && !/\b(?:modern|european)\b/i.test(branch);
   const hammered = /\b(?:hammered|medieval)\b/i.test(branch);
   if (context.period === 'ancient' && !ancient) return 'The item is described as an ancient coin; choose a relevant ancient-coin branch, not a generic or modern category.';
@@ -64,10 +72,15 @@ export function coinCategoryMismatch(row: Record<string, unknown>, context: Coin
 }
 export function coinCategoryRank(row: Record<string, unknown>, context: CoinCategoryContext): number {
   const branch = `${text(row.categoryPath)} > ${text(row.name)}`;
+  const century = /\b(1[789]|20)(?:th|st) century\b/i.exec(branch);
+  const europeanCountry = Boolean(context.country && ['France','Germany','Italy','Spain','Portugal','Poland','Netherlands','Belgium','Sweden','Norway','Denmark','Switzerland','Greece','Ireland','Austria','Hungary','Russia'].includes(context.country));
+  const regionRank = /\b(?:tokens?|jettons?|jetons?|medals?|medallions?|exonumia)\b/i.test(branch) && europeanCountry && /\bEuropean\b/i.test(branch) ? 40 : 0;
+  const centuryRank = century && context.year != null && Math.ceil(context.year / 100) === Number(century[1]) ? 30 : 0;
   const datedBranch = context.year != null && /\b(?:pre[-\s]?\d{4}|before\s+\d{4}|post[-\s]?\d{4}|after\s+\d{4}|\d{4}\s*[-–—]\s*(?:\d{4}|present|date))\b/i.test(branch) && !coinCategoryMismatch(row, context);
-  return (datedBranch ? 10 : 0) + (context.country && context.period !== 'ancient' && countryIn(branch) === context.country ? 60 : 0) + (context.tradition && new RegExp(`\\b${context.tradition}\\b`, 'i').test(branch) ? 40 : 0) + (context.romanBranch && new RegExp(context.romanBranch === 'republican' ? '\\brepublic' : `\\b${context.romanBranch}\\b`, 'i').test(branch) ? 20 : 0) - (/^other\b/i.test(text(row.name)) ? 1 : 0);
+  return regionRank + centuryRank + (datedBranch ? 10 : 0) + (context.country && context.period !== 'ancient' && countryIn(branch) === context.country ? 60 : 0) + (context.tradition && new RegExp(`\\b${context.tradition}\\b`, 'i').test(branch) ? 40 : 0) + (context.romanBranch && new RegExp(context.romanBranch === 'republican' ? '\\brepublic' : `\\b${context.romanBranch}\\b`, 'i').test(branch) ? 20 : 0) - (/^other\b/i.test(text(row.name)) ? 1 : 0);
 }
 export function coinSearchPrefix(context: CoinCategoryContext, kind: string): string {
   const era = context.period === 'ancient' ? `ancient${context.tradition ? ` ${context.tradition}` : ''}` : context.period === 'hammered' ? 'hammered medieval' : context.period === 'modern' ? 'modern' : 'collectible';
   return `${era} ${kind}${context.lot ? ' lot' : ''}`;
 }
+

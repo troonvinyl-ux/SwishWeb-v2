@@ -48,7 +48,7 @@ export async function prepareQuickCapture(options: PrepareCaptureOptions): Promi
   const numismatic = usesNumismaticCategories(scope.nicheId, specialistId, attributes), context = coinCategoryContext(captureText(result.canonicalTitle ?? result.title), attributes);
   const cached = checkpoint.preparation?.category;
   const staleCategoryFailure = numismatic && checkpoint.preparation?.categoryError && checkpoint.preparation.categoryLookupVersion !== CATEGORY_LOOKUP_VERSION;
-  if (numismatic && !checkpoint.listingId && (staleCategoryFailure || cached && (!isNumismaticCategory(cached, numismaticKind(attributes, specialistId), context.lot ? 'lot' : 'single') || coinCategoryMismatch(cached, context)))) await keep({ preparation: undefined });
+  if (numismatic && !checkpoint.listingId && (staleCategoryFailure || cached && (!isNumismaticCategory(cached, numismaticKind(attributes, specialistId, captureText(result.canonicalTitle ?? result.title)), context.lot ? 'lot' : 'single') || coinCategoryMismatch(cached, context)))) await keep({ preparation: undefined });
   if (!checkpoint.itemId) { onProgress('Saving this physical item…'); await options.beforeItem?.(); await keep({ itemId: await persistCaptureItem(scope, result, specialistId, savedAnswers, mode, options.stableItemId) }); }
   onProgress('Attaching permanent original photographs…');
   const allUrls = await persistCapturePhotos(scope, checkpoint.itemId!, photos, checkpoint.photos ?? {}, value => keep({ photos: value }));
@@ -111,3 +111,4 @@ export async function prepareQuickCapture(options: PrepareCaptureOptions): Promi
     warnings: [...(checkpoint.coinStudio?.warnings || []), ...(answers.studio_missing_views ? [`Incomplete photography: ${answers.studio_missing_views}. These details remain unknown until seller review.`] : []), ...captureStrings(result.warnings), ...captureStrings(result.evidenceContradictory), ...captureStrings(result.missingInformation), ...captureStrings(generated.safety_flags), ...(quality?.validation.warnings || []), ...(checkpoint.preparation ? scanPreparationWarnings(checkpoint.preparation) : []), ...referenceConflict],
     numistaReference: reference, ...(Object.keys(research).length ? { numistaResearch: research } : {}) };
 }
+

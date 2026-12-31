@@ -9,7 +9,7 @@ interface BrowseInput { tenantId: string; nicheId?: string; context: CoinCategor
 interface Branch { id: string | null; path: string[]; priority: number; }
 /** Native SWISH tree fallback after failed suggestions. No fixed leaf IDs, mutations or AI calls. */
 export async function browseCoinCategory(input: BrowseInput): Promise<CategorySuggestion | null> {
-  if (!input.context.country && !input.context.tradition) return null;
+  if (!input.context.country && !input.context.tradition && !['token', 'medal', 'exonumia'].includes(input.kind)) return null;
   const queue: Branch[] = [{ id: null, path: [], priority: 0 }], visited = new Set<string>(), leaves = new Map<string, TaxonomyRow>();
   let requests = 0;
   const assertCurrent = () => { if (input.isCurrent?.() === false) throw new Error('Your workspace or category search changed. Retry from the active item.'); };
@@ -47,3 +47,4 @@ export async function browseCoinCategory(input: BrowseInput): Promise<CategorySu
   if (selected) console.log('[SWISH category] Native tree selected', { country: input.context.country, categoryId: selected.id, requests });
   return selected;
 }
+

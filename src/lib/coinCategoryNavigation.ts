@@ -11,6 +11,13 @@ export function coinNavigationPriority(row: TaxonomyRow, scope: CoinCategoryCont
   const name = row.name, country = coinCategoryCountry(name);
   if (country && scope.country && country !== scope.country && !/^(?:British|Commonwealth)$/i.test(name)) return null;
   if (!scope.lot && /\b(?:bulk|lots?|collections?|bundles?|sets?)\b/i.test(name)) return null;
+  if (['token', 'medal', 'exonumia'].includes(kind)) {
+    if (/\b(?:tokens?|jettons?|jetons?|medals?|medallions?|exonumia)\b/i.test(name)) {
+      if (kind === 'token' && /medals?|medallions?/i.test(name) && !/tokens?/i.test(name) || kind === 'medal' && /tokens?/i.test(name) && !/medals?|medallions?/i.test(name)) return null;
+      return 110;
+    }
+    if (/\b(?:banknotes?|paper money|ancient|hammered)\b/i.test(name)) return null;
+  }
   if (kind === 'coin' && /\b(?:banknotes?|paper money|tokens?|jetons?|medals?|medallions?)\b/i.test(name)) return null;
   if (kind !== 'coin' && /\bancient\b/i.test(name)) return null;
   if (scope.period !== 'ancient' && /\b(?:ancient|roman|byzantine|celtic)\b/i.test(name)) return null;
@@ -24,3 +31,4 @@ export function coinNavigationPriority(row: TaxonomyRow, scope: CoinCategoryCont
   if (/European/i.test(name) && scope.country && ['Russia','Hungary','Austria','France','Germany','Italy','Spain','Portugal','Poland','Netherlands','Belgium','Sweden','Norway','Denmark','Switzerland','Greece','Ireland','Britain'].includes(scope.country)) return 60;
   return /^coins?$/i.test(name) ? 50 : /world|asian|african|american|oceanian|australasian/i.test(name) ? 40 : 10;
 }
+

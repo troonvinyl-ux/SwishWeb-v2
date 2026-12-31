@@ -32,9 +32,10 @@ export async function verifyListingCategory(tenantId: string, selected: Category
   if (usesNumismaticCategories(context.nicheId, context.specialistId, context.attributes)) {
     const facts = coinCategoryContext(context.title || '', context.attributes);
     const mismatch = coinCategoryMismatch({ ...row }, facts);
-    if (mismatch || !isNumismaticCategory({ ...row }, numismaticKind(context.attributes, context.specialistId), facts.lot ? 'lot' : 'single')) {
+    if (mismatch || !isNumismaticCategory({ ...row }, numismaticKind(context.attributes, context.specialistId, context.title), facts.lot ? 'lot' : 'single')) {
       throw new CategoryVerificationError(`${mismatch || 'The live eBay category does not match this numismatic item.'} Use Find eBay category before submitting.`);
     }
   }
   return { id: row.id, name: row.name, ...(row.categoryPath ? { categoryPath: row.categoryPath } : {}) };
 }
+
