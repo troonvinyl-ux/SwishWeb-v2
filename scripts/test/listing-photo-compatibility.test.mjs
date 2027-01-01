@@ -10,13 +10,13 @@ const item = { id: 'coin', tenant_id: 'tenant', specialist_id: 'coins', media: o
 const selected = [faces[1].enhancedUri, faces[0].transparentUri];
 function client(allowed) {
   const calls = [];
-  return { calls, rpc: async (name, body) => { calls.push({ name, body }); return allowed(body.p_uri); } };
+  return { calls, rpc: async (name, body) => { calls.push({ name, body }); if(name==='swish_listing_photo_eligibility')return {data:null,error:{code:'PGRST202'}}; return allowed(body.p_uri); } };
 }
 test('legacy shared SQL rejects both verified NumisEdge variants and names selected photo positions before editor save', async () => {
   const c = client(() => ({ data: false, error: null }));
   assert.deepEqual(await readNumisEdgeListingPhotoRejections(c, item, 'tenant', 'coins', selected), selected);
-  await assert.rejects(() => checkNumisEdgeListingPhotos(c, item, 'tenant', 'coins', selected), /photo[s] 1, 2.*Use saved original photos.*No eBay submission/);
-  for (const call of c.calls) {
+  await assert.rejects(() => checkNumisEdgeListingPhotos(c, item, 'tenant', 'coins', selected), /photo[s] 1, 2.*Your selection is unchanged.*No eBay submission/);
+  for (const call of c.calls.filter(call=>call.name==='swish_listing_photo_allowed')) {
     assert.equal(call.name, 'swish_listing_photo_allowed');
     assert.deepEqual(call.body.p_media, originals);
     assert.equal(call.body.p_attributes, item.attributes);
@@ -57,7 +57,7 @@ test('wrong workspace or missing guard fails closed; the original save/publish g
   assert.ok(save.indexOf('await checkNumisEdgeListingPhotos') < save.indexOf("client.rpc('swish_save_listing_editor'"));
   assert.ok(actions.indexOf('await checkNumisEdgeListingPhotos') < actions.indexOf("route: 'publish'"));
   const page = readFileSync('src/pages/ListingEditor.tsx', 'utf8');
-  assert.match(page, /actions.canPublish && !selectedRejected/);
+  assert.match(page, /actions.canPublish && !coinStudio.busy/);
   assert.match(page, /draft.setPhotos\(originalRecovery\); open\('photos'\)/);
 });
 
@@ -69,7 +69,7 @@ test('actual shared editor save aborts before the atomic mutation when the SQL p
     '@/lib/listingSubmission': { listingNicheId: () => 'coins' },
   });
   await assert.rejects(() => saveSharedListingEditor({ client: c, userId: 'user', tenantId: 'tenant', item, form: { id: 'draft', item_id: 'coin', tenant_id: 'tenant', title: 'Coin', price: 10, status: 'draft' }, photos: selected, uploads: [] }), /shared listing validator could not verify/);
-  assert.deepEqual(c.calls.map(call => call.name), ['swish_listing_photo_allowed', 'swish_listing_photo_allowed']);
+  assert.deepEqual(c.calls.map(call => call.name), ['swish_listing_photo_eligibility','swish_listing_photo_allowed', 'swish_listing_photo_allowed']);
 });
 
 
@@ -93,4 +93,23 @@ test('review PNGs remain selectable, selected exact variants persist, and privat
   module.useListingEditorDraft('draft','tenant');effects.forEach(effect=>effect());
   assert.deepEqual(states.find(Array.isArray),selected);
   assert.deepEqual(savedItem.media,[...originals,envelope]);
+});
+
+test('new read-only eligibility checks the actual saved item in one call, not cached metadata',async()=>{
+ const calls=[],c={rpc:async(name,body)=>{calls.push({name,body});return {error:null,data:{item_id:item.id,updated_at:null,rejected:[]}};}};
+ await checkNumisEdgeListingPhotos(c,item,'tenant','coins',selected);
+ assert.deepEqual(calls,[{name:'swish_listing_photo_eligibility',body:{p_tenant_id:'tenant',p_item_id:'coin',p_uris:selected}}]);
+});
+test('wrong saved revision or unauthorized eligibility cannot silently fall back',async()=>{
+ const updated={...item,updated_at:'2026-12-31T12:00:00Z'};
+ await assert.rejects(()=>checkNumisEdgeListingPhotos({rpc:async()=>({error:null,data:{item_id:item.id,updated_at:'2026-12-31T12:01:00Z',rejected:[]}})},updated,'tenant','coins',selected),/Saved photos changed/);
+ const calls=[],c={rpc:async(name)=>{calls.push(name);return {error:{code:'42501'},data:null};}};
+ await assert.rejects(()=>checkNumisEdgeListingPhotos(c,item,'tenant','coins',selected),/could not verify/);
+ assert.deepEqual(calls,['swish_listing_photo_eligibility']);
+});
+test('cached rejection is advisory for selection, save and publish still recheck',()=>{
+ const view=readFileSync('src/components/features/ListingEditorPhotos.tsx','utf8'),page=readFileSync('src/pages/ListingEditor.tsx','utf8');
+ assert.doesNotMatch(view,/rejectedPhotos\.includes\(url\)\|\|current.length/);
+ assert.doesNotMatch(view,/disabled=\{disabled \|\| \(rejectedPhotos.includes/);
+ assert.match(page,/Retry photo validation/);
 });

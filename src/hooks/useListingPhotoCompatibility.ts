@@ -11,7 +11,8 @@ export function useListingPhotoCompatibility(item: Record<string, unknown> | nul
     queryKey: ['listing-photo-compatibility', tenantId, item?.id, item?.updated_at, nicheId, photos],
     enabled,
     retry: false,
-    staleTime: 30_000,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       const client = await getSupabaseClientAsync();
       if (!client || !item || !tenantId) throw new Error('SWISH photo validation unavailable.');

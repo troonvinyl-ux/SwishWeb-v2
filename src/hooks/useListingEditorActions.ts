@@ -61,6 +61,8 @@ export function useListingEditorActions(draft: ReturnType<typeof useListingEdito
     if (String(listing.item_id) !== String(draft.item.id) || String(stock.data.tenant_id) !== tenantId || !listing.updated_at || !draft.formRef.current.updated_at || !stock.data.updated_at || !draft.item.updated_at || String(listing.updated_at) !== String(draft.formRef.current.updated_at) || String(stock.data.updated_at) !== String(draft.item.updated_at)) throw new Error('This saved draft changed since it was opened. Refresh it and check the current category and condition before submitting.');
     const saved = hydrateListingEditor(listing, stock.data), keys = ['title', 'description', 'price', 'category_id', 'condition', 'condition_id', 'condition_description', 'quantity', 'sku'];
     if (keys.some(key => String(saved[key] ?? '') !== String(draft.formRef.current[key] ?? ''))) throw new Error('Saved category, condition or listing text differs from the open editor. Refresh the existing draft before submitting.');
+    const storedPhotos = asRecord(stock.data.attributes).ebay_listing_media;
+    if (Array.isArray(storedPhotos) && JSON.stringify(storedPhotos) !== JSON.stringify(draft.photos)) throw new Error('Saved photo selection differs from the open editor. Save your chosen images before submitting. No eBay submission was requested.');
     await checkNumisEdgeListingPhotos(client, stock.data, tenantId, listingNicheId(stock.data), draft.photos);
     return saved;
   };

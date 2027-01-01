@@ -117,6 +117,7 @@ export async function saveSharedListingEditor({ client, userId, tenantId, form, 
     mismatch('item.attributes.ebay_item_specifics', normalizedSpecifics(specifics), normalizedSpecifics(asRecord(current.data.attributes).ebay_item_specifics)),
   ].filter((value): value is ReadbackMismatch => Boolean(value));
   if (atomicMismatches.length) throwReadbackMismatch('atomic save', form.id, atomicMismatches);
+  if (nicheId === 'coins' && !sameValue(photos, asRecord(current.data.attributes).ebay_listing_media)) throw new Error('The shared atomic editor did not confirm your exact coin photo selection. Update the shared backend and retry; no eBay submission was requested.');
   const retained = await retainListingEditorMetadata({ client, item: current.data, form: { ...form, category_id: categoryId, category: categoryName, condition_id: conditionId }, photos, uploads, options: listingOptions, confirmedMusic, categoryChanged });
   const retainedAttrs = asRecord(retained.attributes);
   const retainedMismatches = [

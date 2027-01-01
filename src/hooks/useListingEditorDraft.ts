@@ -53,7 +53,15 @@ export function useListingEditorDraft(id: string | undefined, tenantId: string |
     itemRef.current = value; updateRevision(); setForm({ ...formRef.current });
   };
   const refresh = async () => { await Promise.all([listing.refetch(), stock.refetch()]); };
+  // Refresh proof metadata without discarding the seller's unsaved title or photo order.
+  const refreshPhotoProof = async () => {
+    const expected = formRef.current.item_id, previous = itemRef.current?.updated_at;
+    const result = await stock.refetch();
+    if (result.error || !result.data || result.data.id !== expected || result.data.id !== formRef.current.item_id || result.data.tenant_id !== tenantId) throw new Error('Saved photo metadata could not be refreshed. Reopen this draft.');
+    adoptItem(result.data);
+    return previous !== result.data.updated_at;
+  };
   const revision = revisionRef.current;
-  return { form, formRef, item: itemRef.current?.id === listing.data?.item_id && itemRef.current?.tenant_id === tenantId ? itemRef.current : item, photos, setPhotos, dirty, dirtyRef, editRef, change, commit, adoptItem, refresh, revision, revisionRef, loading: listing.isLoading || stock.isLoading || Boolean(listing.data && item && form.id !== listing.data.id), error: listing.error || stock.error };
+  return { form, formRef, item: itemRef.current?.id === listing.data?.item_id && itemRef.current?.tenant_id === tenantId ? itemRef.current : item, photos, setPhotos, dirty, dirtyRef, editRef, change, commit, adoptItem, refresh, refreshPhotoProof, revision, revisionRef, loading: listing.isLoading || stock.isLoading || Boolean(listing.data && item && form.id !== listing.data.id), error: listing.error || stock.error };
 }
 
