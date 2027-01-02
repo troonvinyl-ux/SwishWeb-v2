@@ -29,7 +29,14 @@ test('inventory search submits with keyboard or click and consumes changed query
     assert.ok(header.includes(literal), 'Missing header search control ' + literal);
   }
   assert.ok(inventory.includes('setSearch({ scope, text: externalSearch })'));
-  assert.ok(inventory.includes('readNativeInventory'));
+  assert.ok(inventory.includes('useSavedInventory'));
+  assert.ok(!inventory.includes('readNativeInventory'));
+  const browse = source('src/hooks/useSavedInventory.ts');
+  assert.ok(browse.includes("useTable('items'"));
+  assert.ok(browse.includes("useTable('listings'"));
+  assert.ok(browse.includes('savedListingOptions'));
+  assert.ok(!browse.includes('swish_inventory_canonical_rows'));
+  // The canonical reader remains available for explicit reconciliation.
   const read = source('src/lib/inventoryNativeRead.ts');
   assert.ok(read.includes('swish_inventory_canonical_rows'));
   assert.ok(read.includes('.range(offset, offset + PAGE_SIZE - 1)'));
