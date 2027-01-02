@@ -19,8 +19,8 @@ export default function InventoryCard({ entry, tenantId, nicheId }: {
     ? attrs.denomination || attrs.period || '' : rawDetail || attrs.denomination || attrs.period || '');
   const price = selectedInventoryPrice(entry);
   const hasPrice = price > 0;
-  const status = tab === 'stock' ? 'In Stock' : tab === 'draft' ? 'Draft' :
-    tab === 'live' ? 'Live on eBay' : 'Sold';
+  const status = tab === 'stock' ? 'In Stock' : tab === 'draft' ? 'Review' :
+    tab === 'live' ? 'Saved live' : 'Sold';
   const id = String(listing?.external_listing_id || '');
   const ebayUrl = /^\d{6,20}$/.test(id) ? 'https://www.ebay.co.uk/itm/' + id : '';
   const path = listing && (tab === 'draft' || tab === 'live')
@@ -54,10 +54,10 @@ export default function InventoryCard({ entry, tenantId, nicheId }: {
     </button>
     <div className="flex flex-wrap items-start gap-2 px-3 pb-3">
       {tab === 'stock' && <Link className="swish-inventory-submit min-h-10" to={'/listings/new?item_id=' + encodeURIComponent(entry.id)}>
-        <Tag size={16}/><span>List</span>
+        <Tag size={16}/><span>Review &amp; list</span>
       </Link>}
       {tab === 'draft' && listing && <Link className="swish-inventory-submit min-h-10" to={'/listings/' + listing.id + '/edit'}>
-        <Tag size={16}/><span>Review draft</span>
+        <Tag size={16}/><span>Review listing</span>
       </Link>}
       {listing && (tab === 'draft' || tab === 'live' || tab === 'sold') &&
         <ListingStatusAction listing={listing} tenantId={tenantId} nicheId={nicheId}/>}

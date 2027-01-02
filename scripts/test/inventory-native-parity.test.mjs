@@ -65,21 +65,26 @@ test('one-click live price only uses saved expected_selling_price; no repeated 5
   assert.equal(m.recommendedInventoryPrice(projected[2]), null);
   assert.equal(m.recommendedInventoryPrice(projected[3]), null);
 });
-test('web inventory is wired to native OnSpace views and explicit linked status/price actions', () => {
+test('web inventory uses saved tables for browsing and explicit linked status/price actions', () => {
   const inventory = readFileSync('src/pages/Inventory.tsx','utf8');
   const cards = readFileSync('src/components/features/InventoryCard.tsx','utf8');
   const actions = readFileSync('src/components/features/InventoryListingActions.tsx','utf8');
   const listings = readFileSync('src/pages/Listings.tsx','utf8');
   const editor = readFileSync('src/pages/ListingEditor.tsx','utf8');
   const button = readFileSync('src/components/features/RecommendedPriceButton.tsx','utf8');
-  assert.match(inventory, /readNativeInventory/);
+  assert.match(inventory, /useSavedInventory/);
+  assert.doesNotMatch(inventory, /readNativeInventory|swish_inventory_tab_counts/);
+  const saved=readFileSync('src/hooks/useSavedInventory.ts','utf8');
+  assert.match(saved, /useTable\('items'/);
+  assert.match(saved, /useTable\('listings'/);
   assert.doesNotMatch(inventory, /resolvedInventoryListings|useTable\('items'/);
   assert.match(cards, /ListingStatusAction/);
   assert.match(cards, /InventoryPriceAction/);
   assert.match(actions, /checkSharedListingStatus/);
   assert.match(actions, /reviseSharedListingPrice/);
   assert.match(actions, /uncertainRevisions/);
-  assert.match(listings, /ListingStatusAction/);
-  assert.match(editor, /suggestedPrice=\{draft.item\?\.expected_selling_price\}/);
+  assert.match(listings, /ListingCollectionCard/);
+  assert.match(editor, /actions\.checkStatus\(\)/);
+  assert.match(actions, /recommendedInventoryPrice/);
   assert.match(button, /saved\*100/);
 });

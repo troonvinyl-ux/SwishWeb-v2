@@ -6,12 +6,11 @@ import { useCurrentTenantId } from '@/hooks/useCurrentTenantId';
 import { getActiveNicheId, getSpecialistIdsForNiche } from '@/lib/niche';
 import { LISTING_TABS, listingTab } from '@/lib/listingPresentation';
 import { describeBackendFailure } from '@/lib/backendAvailability';
+import { savedListingOptions } from '@/lib/savedInventory';
 export function useListingCollection() {
   const tenant = useCurrentTenantId(), nicheId = getActiveNicheId(), [params, setParams] = useSearchParams();
   const tab = LISTING_TABS.find(entry => entry.id === params.get('tab'))?.id || 'all', search = params.get('search') || '';
-  const query = useTable('listings', { select: '*, items!inner(*)', allPages: true,
-    order: { column: 'created_at', ascending: false }, filter: { tenant_id: tenant.tenantId, marketplace_id: 'ebay' },
-    inFilter: { 'items.specialist_id': getSpecialistIdsForNiche(nicheId), 'items.tenant_id': tenant.tenantId ? [tenant.tenantId] : [] }, enabled: Boolean(tenant.tenantId) });
+  const query = useTable('listings', savedListingOptions(tenant.tenantId, getSpecialistIdsForNiche(nicheId)));
   const rows = useMemo(() => {
     const data = query.data || [];
     const liveItems = new Set(data.filter(row => listingTab(row) === 'live' && /^\d{6,20}$/.test(String(row.external_listing_id || ''))).map(row => String(row.item_id)));
