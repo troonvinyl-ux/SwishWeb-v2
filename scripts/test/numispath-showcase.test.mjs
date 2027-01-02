@@ -15,3 +15,11 @@ test('saved coin editor and listing details expose owner showcase',()=>{
  assert.doesNotMatch(component,/swish-ebay-|\.from\(/);
 });
 
+
+test('shop photo selector independently persists chosen coin faces',()=>{
+ const c=read('src/components/features/NumisPathShowcase.tsx');
+ assert.match(c,/Use cut-outs on both faces/);
+ assert.match(c,/photoChoices/);
+ assert.match(c,/rpc\(next,state.data\?\.photoChoices\?photos:undefined\)/);
+ assert.match(c,/only for NumisPath, not eBay/);
+});
