@@ -16,16 +16,16 @@ export default function NumisPathShowcase(props: Props) {
 function OwnerShowcase({ tenantId, itemId, listingId, userId, disabled }: Props & {userId:string}) {
   const selectId=useId(), cache=useQueryClient();
   const key=['numispath-showcase',userId,tenantId,itemId,listingId];
-  const args={p_tenant_id:tenantId,p_item_id:itemId,p_listing_id:listingId};
+  const args={tenantId,itemId,listingId};
   const rpc=async (mode?:Mode):Promise<Selection>=>{
     const client=await getSupabaseClientAsync();
     if(!client) throw new Error('Shared backend is unavailable.');
     const {data:auth}=await client.auth.getSession();
     if(auth.session?.user.id!==userId) throw new Error('Workspace changed; reopen the saved listing.');
-    const {data,error}=mode===undefined
-      ? await client.rpc('swish_numispath_showcase_get',args)
-      : await client.rpc('swish_numispath_showcase_set',{...args,p_mode:mode});
-    if(error) throw new Error(error.code==='PGRST202'?'NumisPath showcase is awaiting the shared backend migration.':error.message);
+    const {data,error}=await client.functions.invoke('swish-commerce',{body:{...args,action:mode===undefined?'numispath_showcase_get':'numispath_showcase_set',...(mode===undefined?{}:{mode})}});
+    if((await client.auth.getSession()).data.session?.user.id!==userId) throw new Error('Workspace changed; reopen the saved listing.');
+    if(error){let message='NumisPath visibility is temporarily unavailable. Please retry.';try{const context=error.context;if(context instanceof Response){const body=await context.clone().json();if(typeof body.error==='string'&&body.error!=='Unknown Commerce action')message=body.error;}}catch{/* Keep safe fallback */}throw new Error(message);}
+    if(data?.error) throw new Error(String(data.error));
     if(!data || !Object.prototype.hasOwnProperty.call(labels,data.mode) || typeof data.canBuy!=='boolean' || typeof data.sameListing!=='boolean') throw new Error('Unexpected showcase response. Reload and try again.');
     return data as Selection;
   };
@@ -60,3 +60,4 @@ function OwnerShowcase({ tenantId, itemId, listingId, userId, disabled }: Props 
     </>}
   </section>;
 }
+

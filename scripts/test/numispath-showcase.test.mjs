@@ -8,8 +8,10 @@ test('saved coin editor and listing details expose owner showcase',()=>{
  assert.match(details,/<NumisPathShowcase/);
  assert.match(component,/if \(!user \|\| !isPlatformOwner\) return null/);
  assert.match(component,/draft|saved listing/);
- assert.match(component,/swish_numispath_showcase_get/);
- assert.match(component,/swish_numispath_showcase_set/);
+ assert.match(component,/numispath_showcase_get/);
+ assert.match(component,/numispath_showcase_set/);
+ assert.match(component,/functions.invoke\('swish-commerce'/);
  assert.match(component,/Display only does not end an existing eBay listing/);
- assert.doesNotMatch(component,/swish-ebay-|swish-commerce|\.from\(/);
+ assert.doesNotMatch(component,/swish-ebay-|\.from\(/);
 });
+
