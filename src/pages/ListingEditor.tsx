@@ -32,6 +32,7 @@ import RapidListingFooter from '@/components/features/RapidListingFooter';
 import RapidCoinPriceChoices from '@/components/features/RapidCoinPriceChoices';
 import type { RapidCoinJob } from '@/types/rapidCoin';
 import { listingDescriptionText } from '@/lib/listingPresentation';
+import NumisPathShowcase from '@/components/features/NumisPathShowcase';
 import PublicationStatus from '@/components/features/PublicationStatus';
 import ListingPublishFeedback from '@/components/features/ListingPublishFeedback';
 import ListingEditorPhotos from '@/components/features/ListingEditorPhotos';
@@ -133,6 +134,7 @@ export default function ListingEditor({ listingId, rapid }: ListingEditorProps =
         {rapid && <RapidCoinPriceChoices item={draft.item} disabled={disabled} onApply={value => draft.change(auction ? 'start_price' : 'price', value)} />}
         {missing && <button type="button" className="flip-advice" onClick={() => open(selectedRejected ? 'photos' : !conditionReady || !specificsReady ? 'specifics' : !draft.photos.length ? 'photos' : !String(draft.form.title || '').trim() ? 'description' : 'pricing')}><Sparkles size={20}/><span>{missing}</span><ChevronRight size={18}/></button>}
         {draft.form.id && draft.form.marketplace_id === 'ebay' && <section className="space-y-2 rounded-xl border border-border p-3"><h2 className="font-semibold">SWISH listing status · {active ? 'Live' : String(draft.form.status || 'Draft').replace(/_/g, ' ')}</h2><p className="text-sm text-muted-foreground">Marketplace status and stock are reconciled by the shared service, not changed locally.</p><button type="button" className="btn-secondary min-h-11" disabled={actions.busy} onClick={() => void actions.checkStatus()}>Refresh saved status</button></section>}
+        {!rapid && nicheId === 'coins' && tenant.tenantId && draft.form.id && draft.form.item_id && ['ebay','ebay_gb'].includes(String(draft.form.marketplace_id)) && <NumisPathShowcase tenantId={tenant.tenantId} itemId={String(draft.form.item_id)} listingId={String(draft.form.id)} disabled={draft.dirty || actions.busy}/>}
         <div className="space-y-1">{row({ key: 'photos', label: 'Coin & listing photos', hint: `${draft.photos.length} selected · ${nicheId === 'coins' ? 'Originals & NumisEdge' : 'Review listing photos'}`, Icon: Image })}{rows.map(row)}<Link className="flip-row" to={`/inventory/${draft.form.item_id}`}><ListChecks size={22}/><span><strong>Advanced details</strong><small>Inventory, cost and specialist information</small></span><ChevronRight size={20}/></Link></div>
         {!rapid && !publicationBlock(draft.form) && <button type="button" className="flip-primary" disabled={!canSubmit} onClick={() => setConfirming(true)}>{actions.publishing ? 'Publishing…' : 'List on eBay'}</button>}
         {!canSubmit && !active && <p className="text-sm text-muted-foreground">{actions.reason || missing || 'Wait for the listing checks to finish, or save your draft.'}</p>}

@@ -2,6 +2,7 @@ import { useParams, Link } from 'react-router-dom';
 import { useTableRow } from '@/hooks/useSupabaseQuery';
 import { useCurrentTenantId } from '@/hooks/useCurrentTenantId';
 import { getActiveNicheId, getSpecialistIdsForNiche } from '@/lib/niche';
+import NumisPathShowcase from '@/components/features/NumisPathShowcase';
 import ItemDetailWorkspace from '@/components/features/ItemDetailWorkspace';
 import { ListingStatusAction, InventoryPriceAction } from '@/components/features/InventoryListingActions';
 import type { InventoryEntry } from '@/lib/inventoryNative';
@@ -24,6 +25,7 @@ export default function ListingDetails() {
             tenantId={tenant.tenantId} nicheId={getActiveNicheId()}/>}
       </div>
     </details>
+    {getActiveNicheId()==='coins' && item.data && ['ebay','ebay_gb'].includes(String(listing.data.marketplace_id)) && <NumisPathShowcase tenantId={tenant.tenantId} itemId={String(item.data.id)} listingId={String(listing.data.id)}/>}
     <ItemDetailWorkspace item={item.data ?? null} listing={listing.data}/>
   </div>;
 }
